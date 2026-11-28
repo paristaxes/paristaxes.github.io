@@ -52,6 +52,11 @@
       <span class="nodo-label">Cine</span>
     </a>
 	
+	<a class="nodo" href="../archivo/index.html?tema=politica" data-tema="Política" data-x="38" data-y="56" style="--w: 13vw; --ar: 1 / 1; --tono: #cbcbcb">
+      <span class="nodo-img"><img src="politica.jpg" alt=""></span>
+      <span class="nodo-label">Política</span>
+    </a>
+	
 	<!--
 
     <a class="nodo" href="../archivo/index.html?tema=arte" data-tema="arte" data-x="38" data-y="56" style="--w: 13vw; --ar: 1 / 1; --tono: #cbcbcb">
@@ -84,7 +89,8 @@
     var CABLES = [
       ["Vida", "musica"],
 	  ["musica", "Cine"],
-	  ["Vida", "Cine"]
+	  ["Vida", "Política"],
+	  ["Política", "Cine"]
     ];
 
     (function () {
