@@ -830,3 +830,111 @@ input {
     }
 
     .tabla-nota { margin: 0; font-size: 12px; line-height: 1.5; color: var(--muted, #8a8a8a); }
+/* ---------- Entrada: barra de progreso de lectura ---------- */
+.progreso {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  z-index: 20;
+  background: var(--ink);
+  transform: scaleX(0);
+  transform-origin: 0 50%;
+  pointer-events: none;
+}
+
+/* ---------- Entrada: lateral con otras entradas ---------- */
+/* Por defecto (pantallas estrechas) va debajo del artículo, en la misma columna */
+.lateral {
+  width: calc(100% - var(--pad) * 2);
+  max-width: 640px;
+  margin: clamp(56px, 9vw, 96px) auto 0;
+  padding-top: 28px;
+  border-top: 1px solid var(--line);
+}
+
+.lateral[hidden] {
+  display: none;
+}
+
+.lateral-bloque + .lateral-bloque {
+  margin-top: 36px;
+}
+
+.lateral-titulo {
+  margin: 0 0 14px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.lateral-lista {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lateral-lista a {
+  display: block;
+}
+
+.lateral-lista .muted {
+  display: block;
+  font-size: 12px;
+}
+
+.lateral-nombre {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+  background: linear-gradient(currentColor, currentColor) 0 100% / 0 1px no-repeat;
+  transition: background-size 0.5s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+.lateral-lista a:hover .lateral-nombre,
+.lateral-lista a:focus-visible .lateral-nombre {
+  background-size: 100% 1px;
+}
+
+.lateral-todo {
+  display: inline-block;
+  margin-top: 14px;
+}
+
+.lateral-todo:hover,
+.lateral-todo:focus-visible {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* Pantallas anchas: el artículo sigue centrado y el lateral ocupa el hueco de la derecha,
+   fijo mientras se lee. Hacen falta ~1280 px para que quepa sin pegarse al borde. */
+@media (min-width: 1280px) {
+  .entrada-pagina {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 640px minmax(0, 1fr);
+    align-items: start;
+  }
+
+  .entrada-pagina .entrada {
+    grid-column: 2;
+    width: 100%;
+    margin: 0;
+  }
+
+  .entrada-pagina .lateral {
+    grid-column: 3;
+    position: sticky;
+    top: 96px;
+    width: 220px;
+    max-width: none;
+    /* mismo margen superior que el artículo, para que arranquen a la misma altura */
+    margin: clamp(24px, 4vw, 56px) 0 0 clamp(40px, 4vw, 72px);
+    padding-top: 0;
+    border-top: 0;
+  }
+}
