@@ -6,6 +6,7 @@
   --muted: #8a8a8a;
   --line: #dcdcdc;
   --sans: "Inter", system-ui, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif;
+  --serif: "Newsreader", Georgia, "Times New Roman", serif; /* solo para los párrafos de las entradas */
   --pad: clamp(16px, 2.5vw, 32px);
 }
 
@@ -462,12 +463,16 @@ input {
 
 .entrada-meta {
   display: flex;
+  justify-content: center;
   gap: 16px;
   margin-bottom: 20px;
 }
 
 .entrada h1 {
-  margin: 0 0 clamp(24px, 4vw, 40px);
+  width: min(100%, 520px); /* más estrecho que la foto (640 px) */
+  margin: 0 auto clamp(24px, 4vw, 40px);
+  text-align: center;
+  text-wrap: balance;      /* reparte las líneas por igual */
   font-size: clamp(26px, 3.4vw, 36px);
   font-weight: 600;
   line-height: 1.15;
@@ -498,6 +503,23 @@ input {
 
 .entrada-texto p {
   margin: 0 0 1.3em;
+}
+
+/* Cuerpo del texto en serif, más grande: solo párrafos y citas directos de la entrada.
+   Subtítulos, tablas, botones y demás se quedan en Inter. */
+.entrada-texto > p,
+.entrada-texto > blockquote {
+  font-family: var(--serif);
+  font-size: 21px;   /* Newsreader tiene el ojo pequeño: 21 px equivalen a ~19 en otras serif */
+  line-height: 1.55;
+  text-wrap: pretty;
+}
+
+/* La nota bajo una tabla no es texto corrido: vuelve a Inter pequeña */
+.entrada-texto > .tabla-nota {
+  font-family: var(--sans);
+  font-size: 12px;
+  line-height: 1.5;
 }
 
 .entrada-texto a {
@@ -911,8 +933,7 @@ input {
   text-underline-offset: 3px;
 }
 
-/* Pantallas anchas: el artículo sigue centrado y el lateral ocupa el hueco de la derecha,
-   fijo mientras se lee. Hacen falta ~1280 px para que quepa sin pegarse al borde. */
+
 @media (min-width: 1280px) {
   .entrada-pagina {
     display: grid;
@@ -928,12 +949,10 @@ input {
 
   .entrada-pagina .lateral {
     grid-column: 3;
-    position: sticky;
-    top: 96px;
+    align-self: center; 
     width: 220px;
     max-width: none;
-    /* mismo margen superior que el artículo, para que arranquen a la misma altura */
-    margin: clamp(24px, 4vw, 56px) 0 0 clamp(40px, 4vw, 72px);
+    margin: 0 0 0 clamp(40px, 4vw, 72px);
     padding-top: 0;
     border-top: 0;
   }
