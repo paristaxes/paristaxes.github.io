@@ -957,3 +957,122 @@ input {
     border-top: 0;
   }
 }
+/* ---------- Portada estilo periódico: tres columnas ---------- */
+.portada {
+  display: grid;
+  grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr) minmax(0, 0.75fr);
+  margin: 0 var(--pad);
+  border-top: 1px solid var(--ink);
+}
+
+.col {
+  padding: clamp(18px, 2.4vw, 32px) clamp(16px, 2.4vw, 36px);
+}
+
+.col:first-child { padding-left: 0; }
+.col:last-child  { padding-right: 0; }
+.col + .col      { border-left: 1px solid var(--line); }
+
+.nota {
+  display: block;
+}
+
+.nota + .nota {
+  margin-top: clamp(16px, 2vw, 24px);
+  padding-top: clamp(16px, 2vw, 24px);
+  border-top: 1px solid var(--line);
+}
+
+.nota-meta {
+  display: flex;
+  gap: 10px;
+  font-size: 12px;
+  margin-bottom: 6px;
+}
+
+.nota h2 {
+  margin: 0;
+  font-weight: 600;
+  font-size: 14px;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+}
+
+.nota h2 span {
+  background: linear-gradient(currentColor, currentColor) 0 100% / 0 1px no-repeat;
+  transition: background-size 0.5s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+.nota:hover h2 span {
+  background-size: 100% 1px;
+}
+
+.nota figure {
+  margin: 0;
+  overflow: hidden;
+  background: #eee;
+}
+
+.nota img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: opacity 0.4s ease;
+}
+
+.nota:hover img {
+  opacity: 0.82;
+}
+
+/* Columna 1: último artículo, foto grande */
+.nota-grande figure {
+  aspect-ratio: 3 / 2;
+  margin-bottom: 14px;
+}
+
+.nota-grande h2 {
+  font-size: clamp(24px, 2.8vw, 38px);
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: -0.025em;
+}
+
+/* Columna 2: foto pequeña a la izquierda, texto a la derecha */
+.nota-media {
+  display: grid;
+  grid-template-columns: clamp(84px, 9vw, 124px) minmax(0, 1fr);
+  column-gap: clamp(12px, 1.4vw, 18px);
+  align-items: start;
+}
+
+.nota-media figure {
+  aspect-ratio: 1 / 1;
+}
+
+.nota-media h2 {
+  font-size: clamp(15px, 1.3vw, 17px);
+}
+
+/* Columna 3: solo texto */
+.nota-texto h2 {
+  font-size: 14px;
+}
+
+/* Pantallas estrechas: una sola columna, separadas por líneas horizontales */
+@media (max-width: 900px) {
+  .portada {
+    grid-template-columns: 1fr;
+  }
+
+  .col,
+  .col:first-child,
+  .col:last-child {
+    padding: 22px 0;
+  }
+
+  .col + .col {
+    border-left: 0;
+    border-top: 1px solid var(--line);
+  }
+}
