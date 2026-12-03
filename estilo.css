@@ -1,4 +1,3 @@
-
 :root {
   --paper: #fff;																				/* color de fondo #fff */
   --ink: #111;																					/* color de letra negra #111 */
@@ -1207,6 +1206,25 @@ input {
 .pie-base a:hover,
 .pie-base a:focus-visible {
   color: var(--ink);
+}
+
+/* Que ningún texto del pie se parta en dos líneas */
+.pie-base > * {
+  white-space: nowrap;
+}
+
+/* Móvil: fecha y lugar en su propia línea, los tres enlaces debajo repartidos */
+@media (max-width: 600px) {
+  .pie-base {
+    flex-wrap: wrap;
+    row-gap: 12px;
+  }
+
+  .pie-base > span:first-child {
+    flex: 0 0 100%;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--line);
+  }
 }
 
 @media (max-width: 900px) {
