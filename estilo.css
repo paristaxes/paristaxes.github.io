@@ -42,7 +42,7 @@ a {
   text-decoration: none;
 }
 
-/* Evita que reglas antiguas (p. ej. del tema de WordPress) cambien la fuente */
+/* Evita que reglas antiguas cambien la fuente */
 h1,
 h2,
 h3,
@@ -73,6 +73,7 @@ input {
 /* ---------- Cabecera ---------- */
 /* Texto blanco + mix-blend-mode: difference => se ve bien sobre el vídeo
    y se vuelve oscuro sobre el fondo blanco al hacer scroll. */
+   
 .site-header {
   position: fixed;
   inset: 0 0 auto 0;
@@ -127,6 +128,7 @@ input {
   transform: scaleX(1);
 }
 
+
 /* ---------- Hero con vídeo ---------- */
 .hero {
   position: relative;
@@ -174,9 +176,11 @@ input {
   padding: calc(var(--pad) * 1.5) var(--pad) 14px;
 }
 
+
+
 /* Rejilla libre: sin líneas ni cajas, todas las fotos del mismo tamaño. */
 .grid {
-  --ar-foto: 4 / 3; /* proporción de todas las fotos */
+  --ar-foto: 4 / 3; 					/* proporción de todas las fotos */
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 190px), 1fr));
   column-gap: clamp(20px, 3vw, 48px);
@@ -195,15 +199,14 @@ input {
    El número y el tema de cada celda (.cell-meta) no se muestran en la rejilla:
    el tema se ve al entrar en la entrada y sigue sirviendo para filtrar (data-temas). */
 .cell figure { order: 1; }
-.cell > .muted { order: 2; font-size: 12px; }  /* fecha, pequeña, entre la foto y el título */
+.cell > .muted { order: 2; font-size: 12px; }  					/* fecha, pequeña, entre la foto y el título */
 .cell h2     { order: 3; }
 
 .cell-meta {
   display: none;
 }
 
-/* Todas las fotos del mismo tamaño: caja fija que recorta la imagen por el centro.
-   Cambia la proporción con --ar-foto en .grid (4 / 3 apaisada, 1 / 1 cuadrada, 4 / 5 vertical). */
+/* Todas las fotos del mismo tamaño: caja fija que recorta la imagen por el centro.*/
 .cell figure {
   aspect-ratio: var(--ar-foto, 4 / 3);
   overflow: hidden;
@@ -304,8 +307,7 @@ input {
   outline-offset: 4px;
 }
 
-/* Marcador de posición: un rectángulo gris. Sustitúyelo por <img> cuando
-   tengas la foto (ver comentario en temas/index.html). */
+/* Rectángulo gris de prueba, <img> cuando haya imagen */
 .nodo-img {
   position: relative;
   display: block;
@@ -324,7 +326,7 @@ input {
   transition: filter 0.6s ease;
 }
 
-/* Textura de líneas finas, como en la referencia */
+/* Líneas */
 .nodo-img::after {
   content: "";
   position: absolute;
@@ -395,7 +397,7 @@ input {
   will-change: transform;
 }
 
-/* La de abajo va a otra velocidad (se ajusta con --dur en el HTML) */
+/* La de abajo va a otra velocidad */
 .cinta:hover .cinta-pista {
   animation-play-state: paused;
 }
@@ -507,12 +509,11 @@ input {
   margin: 0 0 1.3em;
 }
 
-/* Cuerpo del texto en serif, más grande: solo párrafos y citas directos de la entrada.
-   Subtítulos, tablas, botones y demás se quedan en Inter. */
+/* Cuerpo del texto en serif*/
 .entrada-texto > p,
 .entrada-texto > blockquote {
   font-family: var(--serif);
-  font-size: 21px;   /* Newsreader tiene el ojo pequeño: 21 px equivalen a ~19 en otras serif */
+  font-size: 21px;   
   line-height: 1.55;
   text-wrap: pretty;
 }
@@ -642,7 +643,7 @@ input {
 }
 
 .shuffle.verde {
-  background: #8ace00; /* verde brat */
+  background: #8ace00; 
 }
 
 .shuffle .foto {
@@ -854,6 +855,8 @@ input {
     }
 
     .tabla-nota { margin: 0; font-size: 12px; line-height: 1.5; color: var(--muted, #8a8a8a); }
+	
+	
 /* ---------- Entrada: barra de progreso de lectura ---------- */
 .progreso {
   position: fixed;
@@ -869,7 +872,7 @@ input {
 }
 
 /* ---------- Entrada: lateral con otras entradas ---------- */
-/* Por defecto (pantallas estrechas) va debajo del artículo, en la misma columna */
+
 .lateral {
   width: calc(100% - var(--pad) * 2);
   max-width: 640px;
@@ -959,7 +962,9 @@ input {
     border-top: 0;
   }
 }
-/* ---------- Portada estilo periódico: tres columnas ---------- */
+
+
+/* ---------- Portada tres columnas ---------- */
 .portada {
   display: grid;
   grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr) minmax(0, 0.75fr);
@@ -1056,10 +1061,13 @@ input {
   font-size: clamp(15px, 1.3vw, 17px);
 }
 
+
 /* Columna 3: solo texto */
 .nota-texto h2 {
   font-size: 14px;
 }
+
+
 
 /* Pantallas estrechas: una sola columna, separadas por líneas horizontales */
 @media (max-width: 900px) {
@@ -1079,33 +1087,13 @@ input {
   }
 }
 
-/* ---------- Pie estilo periódico ---------- */
-/* Las tres columnas tienen las mismas proporciones que la portada,
-   así las líneas verticales del pie caen justo bajo las de arriba. */
+
+/* ---------- Pie ---------- */
 .pie {
   margin: clamp(40px, 5vw, 72px) var(--pad) 0;
   border-top: 1px solid var(--line);
 }
 
-.pie-head {
-  display: flex;
-  justify-content: space-between;
-  padding: 14px 0;
-}
-
-.pie-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr) minmax(0, 0.75fr);
-  border-top: 1px solid var(--ink);
-}
-
-.pie-col {
-  padding: clamp(18px, 2.4vw, 32px) clamp(16px, 2.4vw, 36px);
-}
-
-.pie-col:first-child { padding-left: 0; }
-.pie-col:last-child  { padding-right: 0; }
-.pie-col + .pie-col  { border-left: 1px solid var(--line); }
 
 .pie-label {
   margin: 0 0 14px;
@@ -1120,78 +1108,6 @@ input {
 
 .pie li[hidden] {
   display: none;
-}
-
-/* Navegación grande: eco del titular grande de la portada */
-.pie-nav ul {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px clamp(18px, 2.6vw, 40px);
-}
-
-.pie-nav a {
-  font-size: clamp(30px, 4.4vw, 64px);
-  font-weight: 700;
-  line-height: 1.05;
-  letter-spacing: -0.03em;
-  background: linear-gradient(currentColor, currentColor) 0 100% / 0 2px no-repeat;
-  transition: background-size 0.5s cubic-bezier(0.2, 0.7, 0.2, 1);
-}
-
-.pie-nav a:hover,
-.pie-nav a:focus-visible {
-  background-size: 100% 2px;
-}
-
-/* Compartir */
-.pie-share ul {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.pie-share a,
-.pie-share button {
-  padding: 0;
-  font: inherit;
-  font-size: 14px;
-  color: inherit;
-  text-align: left;
-  background: linear-gradient(currentColor, currentColor) 0 100% / 0 1px no-repeat;
-  border: 0;
-  cursor: pointer;
-  transition: background-size 0.5s cubic-bezier(0.2, 0.7, 0.2, 1);
-}
-
-.pie-share a:hover,
-.pie-share a:focus-visible,
-.pie-share button:hover,
-.pie-share button:focus-visible {
-  background-size: 100% 1px;
-}
-
-/* Contacto */
-.pie-btn {
-  display: block;
-  padding: 12px 14px;
-  text-align: center;
-  font-size: 14px;
-  color: var(--ink);
-  border: 1px solid var(--ink);
-  border-radius: 6px;
-  transition: background-color 0.2s ease, color 0.2s ease;
-}
-
-.pie-btn:hover,
-.pie-btn:focus-visible {
-  background: var(--ink);
-  color: #fff;
-}
-
-.pie-mail {
-  margin: 10px 0 0;
-  font-size: 12px;
-  overflow-wrap: anywhere;
 }
 
 /* Barra inferior: fecha en tinta, lugar en gris */
@@ -1212,6 +1128,7 @@ input {
 .pie-base > * {
   white-space: nowrap;
 }
+
 
 /* Móvil: fecha y lugar en su propia línea, los tres enlaces debajo repartidos */
 @media (max-width: 600px) {

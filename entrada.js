@@ -1,11 +1,4 @@
-/* Paris, Taxes — script de las páginas de entrada
-   1) Barra de progreso de lectura.
-   2) Lateral con "Últimas entradas" y "Más sobre [tema]", que se construye solo
-      leyendo las celdas de archivo/index.html (no hay que mantener ninguna lista aparte).
 
-   En cada entrada hace falta:
-     <article class="entrada" data-tema="cine"> ...        (tema principal, sin tildes)
-     <aside class="lateral" data-archivo="RUTA/archivo/index.html" hidden></aside>
 */
 (function () {
   var NOMBRES = {
@@ -53,6 +46,7 @@
   function limpia(ruta) {
     return ruta.replace(/index\.html$/, "").replace(/\/+$/, "");
   }
+  
 
   // "01.10.26" -> número ordenable (aaaammdd)
   function clave(fecha) {
@@ -136,5 +130,5 @@
       }
       if (lateral.children.length) lateral.hidden = false;
     })
-    .catch(function () { /* sin archivo (p. ej. abriendo el HTML sin servidor): el lateral no se muestra */ });
+    .catch(function () { /* sin archivo el lateral no se muestra */ });
 })();
