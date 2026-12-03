@@ -66,19 +66,13 @@
 
   </main>
 
-  <footer class="site-footer meta">
-    <span>22.09.26, Pl. Jussieu 75005</span>
-  </footer>
 
   <script>
     // SHUFFLE: las fotos de las cintas se van apilando hasta comerse la pantalla,
-    // mientras el fondo alterna entre blanco y verde brat. Se cierra con el botón, Esc o un clic.
+    // mientras el fondo alterna entre blanco y verde. Se cierra con el botón, Esc o un clic.
     (function () {
       var btn = document.getElementById("shuffle-btn");
       var reducir = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-      // Ritmo: milisegundos entre cambios. 160 ms = unos 6 cambios por segundo,
-      // por encima del límite de 3 destellos/s que recomiendan las pautas de accesibilidad:
-      // por eso hay un aviso previo. Con "reducir movimiento" va mucho más lento y sin aviso extra.
       var INTERVALO = reducir ? 1600 : 160;
       var MAX_FOTOS = 24;
       var capa, cerrar, timer, previo;
