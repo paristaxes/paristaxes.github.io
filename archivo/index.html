@@ -25,55 +25,55 @@
   <main class="page-top">
     <div class="section-head meta reveal">
       <span><span id="titulo">Archivo</span> <a id="vertodo" href="index.html" hidden>— ver todo</a></span>
-      <span id="cuenta">(07)</span>
+      <span class="section-head-der"><a class="btn-linea" href="../series/index.html">Series</a>
     </div>
 	
 	 <div class="grid">
 	 
-	 <a class="cell reveal" data-temas="cine" href="../articulos/007/index.html">
-        <div class="cell-meta meta"><span>(07)</span><span>Cine</span></div>
+	 <a class="cell reveal" data-temas="cultura cine" data-tema-n="Cultura" data-subtema-n="Cine" data-genero="critica" data-genero-n="Crítica" data-serie="globos-de-oro-2027" data-serie-n="Globos de Oro 2027" href="../articulos/007/index.html">
+        <div class="cell-meta meta"><span>(07)</span><span>Cultura</span></div>
         <figure><img src="../articulos/007/post.jpg" alt="" loading="lazy" style="view-transition-name: img-007"></figure>
         <h2><span>Club Kid</span></h2>
         <div class="meta muted">04.12.26</div>
       </a>
 
-      <a class="cell reveal" data-temas="politica" href="../articulos/006/index.html">
+      <a class="cell reveal" data-temas="politica elecciones" data-tema-n="Política" data-subtema-n="Elecciones" data-genero="analisis" data-genero-n="Análisis" href="../articulos/006/index.html">
         <div class="cell-meta meta"><span>(06)</span><span>Política</span></div>
         <figure><img src="../articulos/006/post.jpg" alt="" loading="lazy" style="view-transition-name: img-politica"></figure>
         <h2><span>Voto útil y leyes electorales.</span></h2>
         <div class="meta muted">28.11.26</div>
       </a>
 	 
-	 <a class="cell reveal" data-temas="cine" href="../articulos/005/index.html">
-        <div class="cell-meta meta"><span>(05)</span><span>Cine</span></div>
+	 <a class="cell reveal" data-temas="cultura cine" data-tema-n="Cultura" data-subtema-n="Cine" data-genero="ensayo" data-genero-n="Ensayo" href="../articulos/005/index.html">
+        <div class="cell-meta meta"><span>(05)</span><span>Cultura</span></div>
         <figure><img src="../articulos/005/post.jpg" alt="" loading="lazy" style="view-transition-name: img-LDV-1960"></figure>
         <h2><span>Estética, banalización y superficialidad.</span></h2>
         <div class="meta muted">12.11.26</div>
       </a>
 
-      <a class="cell reveal" data-temas="cine" href="../articulos/004/index.html">
-        <div class="cell-meta meta"><span>(04)</span><span>Cine</span></div>
+      <a class="cell reveal" data-temas="cultura cine" data-tema-n="Cultura" data-subtema-n="Cine" data-genero="critica" data-genero-n="Crítica" href="../articulos/004/index.html">
+        <div class="cell-meta meta"><span>(04)</span><span>Cultura</span></div>
         <figure><img src="../articulos/004/post.jpg" alt="" loading="lazy" style="view-transition-name: img-tony-2026"></figure>
         <h2><span>Tony: de la adaptación a la traición</span></h2>
         <div class="meta muted">28.10.26</div>
       </a>
 
-      <a class="cell reveal" data-temas="musica" href="../articulos/003/index.html">
-        <div class="cell-meta meta"><span>(03)</span><span>Música</span></div>
+      <a class="cell reveal" data-temas="cultura musica" data-tema-n="Cultura" data-subtema-n="Música" data-genero="critica" data-genero-n="Crítica" href="../articulos/003/index.html">
+        <div class="cell-meta meta"><span>(03)</span><span>Cultura</span></div>
         <figure><img src="../articulos/003/post.jpeg" alt="" loading="lazy" style="view-transition-name: img-senales-brutales"></figure>
         <h2><span>Señales Brutales, maduración y riesgo.</span></h2>
         <div class="meta muted">01.10.26</div>
       </a>
 	  
-	  <a class="cell reveal" data-temas="vida" href="../articulos/002/index.html">
-        <div class="cell-meta meta"><span>(02)</span><span>Vida</span></div>
+	  <a class="cell reveal" data-temas="sociedad consumo" data-tema-n="Sociedad" data-subtema-n="Consumo" data-genero="ensayo" data-genero-n="Ensayo" href="../articulos/002/index.html">
+        <div class="cell-meta meta"><span>(02)</span><span>Sociedad</span></div>
         <figure><img src="../articulos/002/post.jpg" alt="" loading="lazy" style="view-transition-name: img-sello"></figure>
         <h2><span>¿Tener o coleccionar?</span></h2>
         <div class="meta muted">24.06.26</div>
       </a>
 
-      <a class="cell reveal" data-temas="vida" href="../articulos/001/index.html">
-        <div class="cell-meta meta"><span>(01)</span><span>Vida</span></div>
+      <a class="cell reveal" data-temas="sociedad costumbres" data-tema-n="Sociedad" data-subtema-n="Costumbres" data-genero="columna" data-genero-n="Columna" href="../articulos/001/index.html">
+        <div class="cell-meta meta"><span>(01)</span><span>Sociedad</span></div>
         <figure><img src="../articulos/001/post.jpg" alt="" loading="lazy" style="view-transition-name: img-donde-estariamos-hoy"></figure>
         <h2><span>¿Dónde estaríamos hoy…?</span></h2>
         <div class="meta muted">05.11.25</div>
@@ -84,26 +84,65 @@
   </main>
 
   <script>
-    var NOMBRES = {
-      vida: "Vida", musica: "Música", cine: "Cine", arte: "Arte",
-      social: "Social", politica: "Política", deporte: "Deporte"
-    };
-
-    // Filtro por tema: archivo/index.html?tema=musica
+    // Filtros:  ?tema=cultura (agrupado por subtemas) · ?tema=cine · ?genero=critica · ?serie=nombre
     (function () {
-      var tema = new URLSearchParams(location.search).get("tema");
-      if (!tema) return;
-      var visibles = 0;
-      document.querySelectorAll(".cell").forEach(function (c) {
-        var temas = (c.dataset.temas || "").split(/\s+/);
-        var ok = temas.indexOf(tema) > -1;
-        c.hidden = !ok;
-        if (ok) visibles++;
-      });
-      document.getElementById("titulo").textContent = "Archivo / " + (NOMBRES[tema] || tema);
-      document.getElementById("cuenta").textContent = "(" + (visibles < 10 ? "0" : "") + visibles + ")";
+      var q = new URLSearchParams(location.search);
+      var tema = q.get("tema"), genero = q.get("genero"), serie = q.get("serie");
+      if (!tema && !genero && !serie) return;
+
+      var celdas = [].slice.call(document.querySelectorAll(".cell"));
+      var n2 = function (n) { return (n < 10 ? "0" : "") + n; };
+      var temas = function (c) { return (c.dataset.temas || "").split(/\s+/); };
+      var esc = function (t) { return String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;"); };
+      var visibles = [], titulo = "Archivo", agrupar = false;
+
+      if (serie) {
+        visibles = celdas.filter(function (c) { return c.dataset.serie === serie; });
+        titulo = "Archivo / Serie / " + esc(visibles.length ? visibles[0].dataset.serieN : serie);
+      } else if (genero) {
+        visibles = celdas.filter(function (c) { return c.dataset.genero === genero; });
+        titulo = "Archivo / " + esc(visibles.length ? visibles[0].dataset.generoN : genero);
+      } else {
+        visibles = celdas.filter(function (c) { return temas(c).indexOf(tema) > -1; });
+        agrupar = celdas.some(function (c) { return temas(c)[0] === tema; });
+        if (!visibles.length) {
+          titulo = "Archivo / " + esc(tema);
+        } else if (agrupar) {
+          titulo = "Archivo / " + esc(visibles[0].dataset.temaN);
+        } else {
+          titulo = "Archivo / <a href=\"?tema=" + esc(temas(visibles[0])[0]) + "\">" + esc(visibles[0].dataset.temaN) +
+                   "</a> / " + esc(visibles[0].dataset.subtemaN);
+        }
+      }
+
+      celdas.forEach(function (c) { c.hidden = visibles.indexOf(c) < 0; });
+
+      // Un tema se enseña dividido en sus subtemas (el más reciente primero)
+      if (agrupar && visibles.length) {
+        var grid = document.querySelector(".grid");
+        var grupos = [], porClave = {};
+        visibles.forEach(function (c) {
+          var k = temas(c)[1] || "";
+          if (!porClave[k]) { porClave[k] = { nombre: c.dataset.subtemaN || "", celdas: [] }; grupos.push(porClave[k]); }
+          porClave[k].celdas.push(c);
+        });
+        grupos.forEach(function (g) {
+          var cab = document.createElement("div");
+          cab.className = "subtema-head meta reveal";
+          cab.innerHTML = "<span>" + esc(g.nombre) + "</span><span>(" + n2(g.celdas.length) + ")</span>";
+          var rej = document.createElement("div");
+          rej.className = "grid";
+          g.celdas.forEach(function (c) { rej.appendChild(c); });
+          grid.parentNode.insertBefore(cab, grid);
+          grid.parentNode.insertBefore(rej, grid);
+        });
+        grid.style.display = "none";
+      }
+
+      document.getElementById("titulo").innerHTML = titulo;
+      document.getElementById("cuenta").textContent = "(" + n2(visibles.length) + ")";
       document.getElementById("vertodo").hidden = false;
-      if (visibles === 0) document.getElementById("vacio").hidden = false;
+      if (!visibles.length) document.getElementById("vacio").hidden = false;
     })();
 
     // Aparición suave al hacer scroll

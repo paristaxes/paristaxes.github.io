@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Series — Paris, Taxes</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:ital,wght@0,400;0,600;0,700;1,400&display=swap">
+  <link rel="stylesheet" href="../estilo.css">
+  <script>document.documentElement.classList.add("js");</script>
+</head>
+<body>
+
+  <header class="site-header">
+    <a class="site-title" href="../index.html">Paris, Taxes</a>
+    <nav class="site-nav">
+      <a href="../about/index.html">About</a>
+      <a href="../archivo/index.html" aria-current="page">Archivo</a>
+      <a href="../temas/index.html">Temas</a>
+    </nav>
+  </header>
+
+  <main class="page-top">
+    <div class="section-head meta reveal">
+      <span>Series <a href="../archivo/index.html">← Archivo</a></span>
+      <span>(01)</span>
+    </div>
+
+    <div class="grid">
+
+      <a class="cell reveal" href="../archivo/index.html?serie=globos-de-oro-2027">
+        <div class="cell-meta meta"><span>(01)</span><span>1</span></div>
+        <figure><img src="globos-de-oro-2027.jpg" alt="" loading="lazy"></figure>
+        <h2><span>Globos de Oro 2027</span></h2>
+        <div class="meta muted">1 artículo</div>
+      </a>
+
+    </div>
+  </main>
+
+  <script>
+    // Aparición suave al hacer scroll
+    var io = new IntersectionObserver(function (entries) {
+      entries.forEach(function (e) {
+        if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); }
+      });
+    }, { threshold: 0.12 });
+    document.querySelectorAll(".reveal").forEach(function (el) { io.observe(el); });
+  </script>
+</body>
+</html>
