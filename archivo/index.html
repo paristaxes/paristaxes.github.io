@@ -24,8 +24,8 @@
 
   <main class="page-top">
     <div class="section-head meta reveal">
-      <span><span id="titulo">Archivo</span> <a id="vertodo" href="index.html" hidden>— ver todo</a></span>
-      <span class="section-head-der"><a class="btn-linea" href="../series/index.html">Series</a>
+      <span style="align-self: baseline;"><span id="titulo">Archivo</span> <span id="cuenta">(07)</span> <a id="vertodo" href="index.html" hidden>— ver todo</a></span>
+      <a class="btn-linea" href="../series/index.html" style="align-self: baseline;">Series</a>
     </div>
 	
 	 <div class="grid">
@@ -85,7 +85,7 @@
 
   <script>
     // Filtros:  ?tema=cultura (agrupado por subtemas) · ?tema=cine · ?genero=critica · ?serie=nombre
-    (function () {
+    try { (function () {
       var q = new URLSearchParams(location.search);
       var tema = q.get("tema"), genero = q.get("genero"), serie = q.get("serie");
       if (!tema && !genero && !serie) return;
@@ -139,11 +139,17 @@
         grid.style.display = "none";
       }
 
-      document.getElementById("titulo").innerHTML = titulo;
-      document.getElementById("cuenta").textContent = "(" + n2(visibles.length) + ")";
-      document.getElementById("vertodo").hidden = false;
-      if (!visibles.length) document.getElementById("vacio").hidden = false;
-    })();
+      // Si falta alguno de estos elementos, simplemente se omite (nunca bloquea la página)
+      var poner = function (id, fn) { var el = document.getElementById(id); if (el) fn(el); };
+      poner("titulo", function (el) { el.innerHTML = titulo; });
+      poner("cuenta", function (el) { el.textContent = "(" + n2(visibles.length) + ")"; });
+      poner("vertodo", function (el) { el.hidden = false; });
+      if (!visibles.length) poner("vacio", function (el) { el.hidden = false; });
+    })(); } catch (err) {
+      // Si el filtro falla por lo que sea, se enseña todo el archivo y el error queda en la consola
+      console.error("Filtro del archivo:", err);
+      [].forEach.call(document.querySelectorAll(".cell"), function (c) { c.hidden = false; });
+    }
 
     // Aparición suave al hacer scroll
     var io = new IntersectionObserver(function (entries) {
