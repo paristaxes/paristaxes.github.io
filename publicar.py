@@ -7,13 +7,20 @@ Cómo se usa: doble clic en publicar.command (o `python3 publicar.py` en la
 Terminal). Se abre un formulario en el navegador. Todo funciona en tu Mac,
 no se instala nada y no sale a internet salvo el `git push` final.
 
-Qué hace al publicar un artículo:
-  1. Crea articulos/NNN/ con su index.html (plantilla del artículo 004) y post.jpg.
-  2. Añade el artículo a la portada (reparto 1 grande / 3 medianos / 2 sin foto)
-     y actualiza el contador "(NN)".
+Cada artículo tiene: TEMA (Cultura), SUBTEMA (Cine), GÉNERO (Crítica) y,
+si quieres, pertenece a una SERIE.
+
+Al publicar un artículo:
+  1. Crea articulos/NNN/ con su index.html (plantilla del 004) y post.jpg.
+  2. Reconstruye la portada: 1 grande, 3 medianos y el resto sin foto (hasta
+     PORTADA_MAX artículos), y actualiza el contador "(NN)".
   3. Añade el artículo arriba del todo en archivo/index.html y su contador.
-  4. Si el tema aún no está en Temas, lo activa (posición, foto y cables).
-  5. git add + commit + push, solo de los archivos que ha tocado.
+  4. Si el tema es nuevo, lo activa en Temas (posición, foto y cables).
+  5. Si lo metes en una serie nueva, crea la serie (con la foto del artículo).
+  6. git add + commit + push, solo de los archivos que ha tocado.
+
+La pestaña «Series» sirve para crear series y decidir qué artículos ya
+publicados contienen.
 
 Solo usa la biblioteca estándar de Python. Para convertir/reducir la foto usa
 `sips`, que ya viene con macOS.
@@ -44,20 +51,30 @@ LUGAR_POR_DEFECTO = "Pl. Jussieu 75005"
 PUERTO = 8765
 MAX_LADO_FOTO = 2200                            # px del lado largo de post.jpg
 CALIDAD_JPG = 85
-PORTADA_TOTAL = 6                               # artículos visibles en portada (1 + 3 + 2)
+PORTADA_MAX = 10                                # artículos que caben en la portada (None = sin límite)
 
-# slug (el de data-temas y ?tema=) -> nombre que se ve
-TEMAS = {
-    "vida": "Vida",
-    "musica": "Música",
-    "cine": "Cine",
-    "arte": "Arte",
-    "social": "Social",
-    "politica": "Política",
-    "deporte": "Deporte",
+# Cómo se llama la sección de agrupaciones de artículos.
+# Si prefieres «Colecciones», cámbialo AQUÍ ANTES de ejecutar migrar.py.
+NOMBRE_SERIES = "Series"                        # plural: título de la página y del botón
+NOMBRE_SERIE = "Serie"                          # singular: "Serie · Nombre"
+CARPETA_SERIES = "series"                       # carpeta de la sección (series/index.html)
+
+# Punto de partida de la clasificación. Aquí solo están las bases: lo que
+# publiques con «＋ nuevo…» en el formulario se guarda en los propios archivos
+# de la web y se recuerda solo.
+#   slug: (Nombre, {slug_subtema: Nombre subtema})
+TEMAS_BASE = {
+    "cultura":  ("Cultura",  {"cine": "Cine", "musica": "Música"}),
+    "sociedad": ("Sociedad", {"costumbres": "Costumbres", "consumo": "Consumo"}),
+    "politica": ("Política", {"elecciones": "Elecciones"}),
+}
+GENEROS_BASE = {
+    "ensayo": "Ensayo", "critica": "Crítica", "columna": "Columna",
+    "cronica": "Crónica", "reportaje": "Reportaje", "analisis": "Análisis",
 }
 
 FICHERO_LUGAR = Path.home() / ".paristaxes_ultimo_lugar"
+NUEVO = "__nuevo__"
 
 
 class ErrorSitio(Exception):
@@ -101,6 +118,10 @@ def sin_acentos_minus(t):
     return t.strip().lower()
 
 
+def slugify(t):
+    return re.sub(r"[^a-z0-9]+", "-", sin_acentos_minus(t)).strip("-")
+
+
 def fecha_ddmmaa(iso):
     m = re.fullmatch(r"(\d{4})-(\d{2})-(\d{2})", iso or "")
     if not m:
@@ -111,6 +132,24 @@ def fecha_ddmmaa(iso):
 # =============================================================================
 #  PLANTILLA DEL ARTÍCULO (copiada del 004)
 # =============================================================================
+
+def cabecera_meta(it):
+    """Fecha + «Subtema / Género», cada uno enlazado a su filtro."""
+    return """<div class="entrada-meta meta">
+        <span class="muted">{fecha}</span>
+        <span><a href="../../archivo/index.html?tema={sub}">{sub_n}</a> <span class="muted">/</span> <a href="../../archivo/index.html?genero={gen}">{gen_n}</a></span>
+      </div>""".format(fecha=it["fecha"], sub=it["subtema_slug"], sub_n=esc(it["subtema_nombre"]),
+                       gen=it["genero"], gen_n=esc(it["genero_nombre"]))
+
+
+def bloque_serie(slug, nombre):
+    """Línea «Serie · Nombre» al final del artículo (vacía si no hay serie)."""
+    if not slug:
+        return "<!--serie--><!--/serie-->"
+    return ('<!--serie--><p class="entrada-serie meta muted">{} · '
+            '<a href="../../archivo/index.html?serie={}">{}</a></p><!--/serie-->').format(
+                NOMBRE_SERIE, slug, esc(nombre))
+
 
 def html_articulo(d):
     num = d["num"]
@@ -158,10 +197,7 @@ def html_articulo(d):
 	<div class="entrada-pagina">
     <article class="entrada">
 
-      <div class="entrada-meta meta">
-        <span class="muted">{fecha}</span>
-        <a href="../../archivo/index.html?tema={tema_slug}">{tema_nombre}</a>
-      </div>
+      {cabecera}
 
       <h1>{titulo}</h1>
 
@@ -175,6 +211,7 @@ def html_articulo(d):
 
       </div>
 
+	  {serie}
 	  <a class="entrada-volver meta" href="../../archivo/index.html">← Archivo</a>
 
 	   </article>
@@ -206,14 +243,291 @@ def html_articulo(d):
         titulo=titulo,
         titulo_attr=titulo_attr,
         url_base=url_base,
-        fecha=d["fecha"],
-        tema_slug=d["tema"],
-        tema_nombre=esc(TEMAS[d["tema"]]),
+        cabecera=cabecera_meta({
+            "fecha": d["fecha"], "subtema_slug": d["subtema_slug"], "subtema_nombre": d["subtema_nombre"],
+            "genero": d["genero"], "genero_nombre": d["genero_nombre"]}),
         num=num,
         figcaption=figcaption,
         cuerpo=parrafos(d["texto"]),
+        serie=bloque_serie(d.get("serie_slug"), d.get("serie_nombre")),
+        fecha=d["fecha"],
         lugar=esc(d["lugar"]),
     )
+
+
+def parchear_articulo(src, it):
+    """Pone al día la cabecera (subtema/género) y la línea de serie de un artículo ya existente."""
+    src, n = re.subn(r'<div class="entrada-meta meta">.*?</div>', lambda m: cabecera_meta(it), src, count=1, flags=re.S)
+    if not n:
+        raise ErrorSitio("No encuentro la cabecera (entrada-meta) del artículo {}.".format(it["num"]))
+    return poner_serie_articulo(src, it["serie"], it["serie_nombre"], it["num"])
+
+
+def poner_serie_articulo(src, slug, nombre, num="?"):
+    bloque = bloque_serie(slug, nombre)
+    if "<!--serie-->" in src:
+        return re.sub(r"<!--serie-->.*?<!--/serie-->", lambda m: bloque, src, count=1, flags=re.S)
+    nuevo, n = re.subn(r'<a class="entrada-volver', lambda m: bloque + '\n\t  <a class="entrada-volver', src, count=1)
+    if not n:
+        raise ErrorSitio("No encuentro el enlace «← Archivo» del artículo {}.".format(num))
+    return nuevo
+
+
+# =============================================================================
+#  ARCHIVO: lista completa de artículos (cada celda lleva su clasificación)
+# =============================================================================
+
+RE_CELDA = re.compile(r'<a class="cell[^"]*"([^>]*?)href="\.\./articulos/(\d+)/index\.html">(.*?)</a>', re.S)
+
+
+def item_de_celda(m):
+    attrs = dict(re.findall(r'data-([\w-]+)="([^"]*)"', m.group(1)))
+    num, cuerpo = m.group(2), m.group(3)
+    img = re.search(r'src="\.\./articulos/\d+/([^"]+)"', cuerpo)
+    vt = re.search(r"view-transition-name:\s*([\w-]+)", cuerpo)
+    meta = re.search(r'class="cell-meta[^"]*"><span>\(\d+\)</span><span>(.*?)</span>', cuerpo, re.S)
+    titulo = re.search(r"<h2><span>(.*?)</span></h2>", cuerpo, re.S)
+    fecha = re.search(r'<div class="meta muted">(.*?)</div>', cuerpo, re.S)
+    if not (meta and titulo and fecha):
+        raise ErrorSitio("No he podido leer el artículo {} en archivo/index.html.".format(num))
+    temas = attrs.get("temas", "").split()
+    tema_n = html.unescape(attrs.get("tema-n", "")) or html.unescape(meta.group(1))
+    return {
+        "num": num,
+        "img": img.group(1) if img else "post.jpg",
+        "vt": vt.group(1) if vt else "img-" + num,
+        "fecha": fecha.group(1),
+        "titulo": titulo.group(1),                 # ya escapado, tal como está en el HTML
+        "tema_slug": temas[0] if temas else "",
+        "tema_nombre": tema_n,
+        "subtema_slug": temas[1] if len(temas) > 1 else "",
+        "subtema_nombre": html.unescape(attrs.get("subtema-n", "")),
+        "genero": attrs.get("genero", ""),
+        "genero_nombre": html.unescape(attrs.get("genero-n", "")),
+        "serie": attrs.get("serie", ""),
+        "serie_nombre": html.unescape(attrs.get("serie-n", "")),
+        # para la portada
+        "tema": esc(tema_n),
+        "tiene_foto": True,
+    }
+
+
+def leer_archivo(src):
+    return [item_de_celda(m) for m in RE_CELDA.finditer(src)]
+
+
+def exigir_migrado(items):
+    malos = [i["num"] for i in items if not (i["tema_slug"] and i["subtema_slug"] and i["genero"])]
+    if malos:
+        raise ErrorSitio("El archivo todavía no tiene tema, subtema y género en los artículos {}. "
+                         "Ejecuta primero migrar.py.".format(", ".join(malos)))
+
+
+def html_celda(it):
+    serie = ""
+    if it.get("serie"):
+        serie = ' data-serie="{}" data-serie-n="{}"'.format(esc_attr(it["serie"]), esc_attr(it["serie_nombre"]))
+    return """<a class="cell reveal" data-temas="{tema} {sub}" data-tema-n="{tema_n}" data-subtema-n="{sub_n}" data-genero="{gen}" data-genero-n="{gen_n}"{serie} href="../articulos/{num}/index.html">
+        <div class="cell-meta meta"><span>({n:02d})</span><span>{tema_n_h}</span></div>
+        <figure><img src="../articulos/{num}/{img}" alt="" loading="lazy" style="view-transition-name: {vt}"></figure>
+        <h2><span>{titulo}</span></h2>
+        <div class="meta muted">{fecha}</div>
+      </a>""".format(
+        tema=it["tema_slug"], sub=it["subtema_slug"],
+        tema_n=esc_attr(it["tema_nombre"]), sub_n=esc_attr(it["subtema_nombre"]),
+        gen=it["genero"], gen_n=esc_attr(it["genero_nombre"]), serie=serie,
+        num=it["num"], n=int(it["num"]), tema_n_h=esc(it["tema_nombre"]),
+        img=it["img"], vt=it["vt"], titulo=it["titulo"], fecha=it["fecha"])
+
+
+def reescribir_celdas(src, por_num):
+    """Vuelve a escribir las celdas cuyo número está en `por_num`."""
+    return RE_CELDA.sub(lambda m: html_celda(por_num[m.group(2)]) if m.group(2) in por_num else m.group(0), src)
+
+
+def insertar_celda(src, it):
+    m = re.search(r'<div class="grid">\s*', src)
+    if not m:
+        raise ErrorSitio('No encuentro <div class="grid"> en archivo/index.html.')
+    src = src[:m.end()] + html_celda(it) + "\n\n      " + src[m.end():]
+    total = len(RE_CELDA.findall(src))
+    src, k = re.subn(r'(<span id="cuenta">)\(\d+\)(</span>)',
+                     lambda mm: "{}({:02d}){}".format(mm.group(1), total, mm.group(2)), src, count=1)
+    avisos = [] if k else ['No he encontrado el contador <span id="cuenta"> en archivo/index.html.']
+    return src, total, avisos
+
+
+# =============================================================================
+#  TAXONOMÍA (temas, subtemas, géneros, series): bases + lo que ya hay publicado
+# =============================================================================
+
+def leer_series_json():
+    p = REPO / CARPETA_SERIES / "series.json"
+    if p.is_file():
+        try:
+            return json.loads(p.read_text(encoding="utf-8"))
+        except ValueError:
+            raise ErrorSitio("{}/series.json no es un JSON válido.".format(CARPETA_SERIES))
+    return []
+
+
+def taxonomia(items):
+    temas = {s: {"nombre": n, "subtemas": dict(subs), "con_articulos": False} for s, (n, subs) in TEMAS_BASE.items()}
+    generos = dict(GENEROS_BASE)
+    series = {s["slug"]: {"nombre": s["nombre"], "n": 0} for s in leer_series_json()}
+    for it in items:
+        if it["tema_slug"]:
+            t = temas.setdefault(it["tema_slug"], {"nombre": it["tema_nombre"], "subtemas": {}, "con_articulos": False})
+            t["nombre"] = it["tema_nombre"] or t["nombre"]
+            t["con_articulos"] = True
+            if it["subtema_slug"]:
+                t["subtemas"][it["subtema_slug"]] = it["subtema_nombre"]
+        if it["genero"]:
+            generos[it["genero"]] = it["genero_nombre"]
+        if it["serie"]:
+            s = series.setdefault(it["serie"], {"nombre": it["serie_nombre"], "n": 0})
+            s["n"] += 1
+    return {"temas": temas, "generos": generos, "series": series}
+
+
+def _nombre_nuevo(valor, que):
+    """`que` lleva su artículo: «del tema nuevo», «de la serie nueva»…"""
+    nombre = (valor or "").strip()
+    if not nombre:
+        raise ErrorSitio("Escribe el nombre {}.".format(que))
+    slug = slugify(nombre)
+    if not slug:
+        raise ErrorSitio("El nombre {} no es válido.".format(que))
+    return slug, nombre
+
+
+def resolver(d, items):
+    """Convierte lo que llega del formulario en (slug, nombre) de tema, subtema, género y serie."""
+    tax = taxonomia(items)
+    ocupados = set(tax["temas"].keys())
+    for t in tax["temas"].values():
+        ocupados |= set(t["subtemas"].keys())
+
+    if d.get("tema") == NUEVO:
+        slug, nombre = _nombre_nuevo(d.get("tema_nuevo"), "del tema nuevo")
+        if slug in ocupados:
+            raise ErrorSitio("«{}» ya existe como tema o subtema.".format(nombre))
+        tema = (slug, nombre, True)
+        ocupados.add(slug)
+    elif d.get("tema") in tax["temas"]:
+        t = tax["temas"][d["tema"]]
+        tema = (d["tema"], t["nombre"], not t["con_articulos"])
+    else:
+        raise ErrorSitio("Elige un tema.")
+
+    subs = tax["temas"].get(tema[0], {}).get("subtemas", {})
+    if d.get("subtema") == NUEVO:
+        slug, nombre = _nombre_nuevo(d.get("subtema_nuevo"), "del subtema nuevo")
+        if slug in ocupados:
+            raise ErrorSitio("«{}» ya existe como tema o subtema.".format(nombre))
+        subtema = (slug, nombre)
+    elif d.get("subtema") in subs:
+        subtema = (d["subtema"], subs[d["subtema"]])
+    else:
+        raise ErrorSitio("Elige un subtema.")
+
+    if d.get("genero") == NUEVO:
+        slug, nombre = _nombre_nuevo(d.get("genero_nuevo"), "del género nuevo")
+        if slug in tax["generos"]:
+            raise ErrorSitio("El género «{}» ya existe.".format(nombre))
+        genero = (slug, nombre)
+    elif d.get("genero") in tax["generos"]:
+        genero = (d["genero"], tax["generos"][d["genero"]])
+    else:
+        raise ErrorSitio("Elige un género.")
+
+    serie = None
+    if d.get("serie") == NUEVO:
+        slug, nombre = _nombre_nuevo(d.get("serie_nueva"), "de la {} nueva".format(NOMBRE_SERIE.lower()))
+        if slug in tax["series"]:
+            raise ErrorSitio("Ya existe una {} llamada «{}».".format(NOMBRE_SERIE.lower(), nombre))
+        serie = (slug, nombre, True)
+    elif d.get("serie"):
+        if d["serie"] not in tax["series"]:
+            raise ErrorSitio("La {} elegida no existe.".format(NOMBRE_SERIE.lower()))
+        serie = (d["serie"], tax["series"][d["serie"]]["nombre"], False)
+
+    return {"tema": tema, "subtema": subtema, "genero": genero, "serie": serie}
+
+
+# =============================================================================
+#  SERIES: página series/index.html + series/series.json
+# =============================================================================
+
+def pagina_series(series, items):
+    cuentas = {}
+    for it in items:
+        if it["serie"]:
+            cuentas[it["serie"]] = cuentas.get(it["serie"], 0) + 1
+    celdas = []
+    for i, s in reversed(list(enumerate(series, start=1))):      # la más reciente primero
+        n = cuentas.get(s["slug"], 0)
+        celdas.append("""      <a class="cell reveal" href="../archivo/index.html?serie={slug}">
+        <div class="cell-meta meta"><span>({i:02d})</span><span>{n}</span></div>
+        <figure><img src="{slug}.jpg" alt="" loading="lazy"></figure>
+        <h2><span>{nombre}</span></h2>
+        <div class="meta muted">{n} {arts}</div>
+      </a>""".format(slug=s["slug"], i=i, n=n, nombre=esc(s["nombre"]), arts="artículo" if n == 1 else "artículos"))
+    if celdas:
+        cuerpo = '    <div class="grid">\n\n' + "\n\n".join(celdas) + "\n\n    </div>"
+    else:
+        cuerpo = ('    <p class="meta muted" style="padding: 24px var(--pad);">'
+                  'Todavía no hay {}.</p>').format(NOMBRE_SERIES.lower())
+
+    return """<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{titulo} — Paris, Taxes</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:ital,wght@0,400;0,600;0,700;1,400&display=swap">
+  <link rel="stylesheet" href="../estilo.css">
+  <script>document.documentElement.classList.add("js");</script>
+</head>
+<body>
+
+  <header class="site-header">
+    <a class="site-title" href="../index.html">Paris, Taxes</a>
+    <nav class="site-nav">
+      <a href="../about/index.html">About</a>
+      <a href="../archivo/index.html" aria-current="page">Archivo</a>
+      <a href="../temas/index.html">Temas</a>
+    </nav>
+  </header>
+
+  <main class="page-top">
+    <div class="section-head meta reveal">
+      <span>{titulo} <a href="../archivo/index.html">← Archivo</a></span>
+      <span>({total:02d})</span>
+    </div>
+
+{cuerpo}
+  </main>
+
+  <script>
+    // Aparición suave al hacer scroll
+    var io = new IntersectionObserver(function (entries) {{
+      entries.forEach(function (e) {{
+        if (e.isIntersecting) {{ e.target.classList.add("in"); io.unobserve(e.target); }}
+      }});
+    }}, {{ threshold: 0.12 }});
+    document.querySelectorAll(".reveal").forEach(function (el) {{ io.observe(el); }});
+  </script>
+</body>
+</html>
+""".format(titulo=NOMBRE_SERIES, total=len(series), cuerpo=cuerpo)
+
+
+def series_json_texto(series):
+    return json.dumps(series, ensure_ascii=False, indent=2) + "\n"
 
 
 # =============================================================================
@@ -245,6 +559,7 @@ def leer_portada(src):
             "tema": meta.group(1),
             "fecha": meta.group(2),
             "titulo": titulo.group(1),
+            "tiene_foto": bool(img and vt),
         })
     return items
 
@@ -258,7 +573,7 @@ def _nota_grande(it):
           <figure><img src="articulos/{num}/{img}" alt="" loading="lazy" style="view-transition-name: {vt}"></figure>
           {meta}
           <h2><span>{titulo}</span></h2>
-        </a>""".format(meta=_meta(it), **it)
+        </a>""".format(num=it["num"], img=it["img"], vt=it["vt"], titulo=it["titulo"], meta=_meta(it))
 
 
 def _nota_media(it):
@@ -268,20 +583,20 @@ def _nota_media(it):
             {meta}
             <h2><span>{titulo}</span></h2>
           </div>
-        </a>""".format(meta=_meta(it), **it)
+        </a>""".format(num=it["num"], img=it["img"], vt=it["vt"], titulo=it["titulo"], meta=_meta(it))
 
 
 def _nota_texto(it):
     return """        <a class="nota nota-texto reveal" href="articulos/{num}/index.html">
           {meta}
           <h2><span>{titulo}</span></h2>
-        </a>""".format(meta=_meta(it), **it)
+        </a>""".format(num=it["num"], titulo=it["titulo"], meta=_meta(it))
 
 
 def generar_portada(items):
     c1 = items[0:1]
     c2 = items[1:4]
-    c3 = items[4:6]
+    c3 = items[4:]
     return """<div class="portada">
 
       <!-- Columna 1: Foto grande -->
@@ -312,9 +627,21 @@ def generar_portada(items):
     )
 
 
-def actualizar_portada(src, nuevo, total):
-    items = leer_portada(src)
-    items = ([nuevo] + items)[:PORTADA_TOTAL]
+def actualizar_portada(src, archivo_items, total):
+    """Reconstruye la portada a partir de la lista completa (archivo), respetando
+    el título y los nombres de transición que ya tenía cada artículo en la portada."""
+    de_portada = {i["num"]: i for i in leer_portada(src)}
+    items = []
+    for a in sorted(archivo_items, key=lambda i: int(i["num"]), reverse=True):
+        it = dict(a)
+        p = de_portada.get(a["num"])
+        if p:
+            it["titulo"] = p["titulo"]
+            if p.get("tiene_foto"):
+                it["img"], it["vt"] = p["img"], p["vt"]
+        items.append(it)
+    if PORTADA_MAX:
+        items = items[:PORTADA_MAX]
     src = RE_PORTADA.sub(lambda m: generar_portada(items), src, count=1)
     src, n = re.subn(
         r'(<div class="section-head meta reveal">\s*<span>Últimos archivos</span>\s*<span>)\(\d+\)(</span>)',
@@ -325,32 +652,7 @@ def actualizar_portada(src, nuevo, total):
 
 
 # =============================================================================
-#  ARCHIVO
-# =============================================================================
-
-def actualizar_archivo(src, n, num, d):
-    celda = """<a class="cell reveal" data-temas="{slug}" href="../articulos/{num}/index.html">
-        <div class="cell-meta meta"><span>({n:02d})</span><span>{nombre}</span></div>
-        <figure><img src="../articulos/{num}/post.jpg" alt="" loading="lazy" style="view-transition-name: img-{num}"></figure>
-        <h2><span>{titulo}</span></h2>
-        <div class="meta muted">{fecha}</div>
-      </a>""".format(slug=d["tema"], num=num, n=n, nombre=esc(TEMAS[d["tema"]]),
-                     titulo=esc(d["titulo"]), fecha=d["fecha"])
-
-    m = re.search(r'<div class="grid">\s*', src)
-    if not m:
-        raise ErrorSitio('No encuentro <div class="grid"> en archivo/index.html.')
-    src = src[:m.end()] + celda + "\n\n      " + src[m.end():]
-
-    total = len(re.findall(r'<a class="cell', src))
-    src, k = re.subn(r'(<span id="cuenta">)\(\d+\)(</span>)',
-                     lambda mm: "{}({:02d}){}".format(mm.group(1), total, mm.group(2)), src, count=1)
-    avisos = [] if k else ['No he encontrado el contador <span id="cuenta"> en archivo/index.html.']
-    return src, total, avisos
-
-
-# =============================================================================
-#  TEMAS
+#  TEMAS (página con fotos y cables): solo para temas de primer nivel nuevos
 # =============================================================================
 
 RE_COMENTARIO = re.compile(r"<!--.*?-->", re.S)
@@ -385,13 +687,11 @@ def elegir_posicion(ocupados):
     return mejor
 
 
-def activar_tema(src, slug, con_foto, unir_con):
-    """Activa un tema nuevo en temas/index.html. Devuelve (src, avisos, resumen)."""
+def activar_tema(src, slug, nombre, con_foto, unir_con):
+    """Activa un tema en temas/index.html. Devuelve (src, avisos, resumen)."""
     activos = nodos_activos(src)
     if slug in [a[0] for a in activos]:
         return src, [], None
-
-    nombre = TEMAS[slug]
 
     # Estilo (tamaño, proporción, tono) del nodo comentado, si existe
     w, ar, tono = "13vw", "4 / 3", "#d0d0d0"
@@ -503,12 +803,27 @@ def estado_git():
         return {"ok": False, "rama": "", "sucios": []}
     rama = git("rev-parse", "--abbrev-ref", "HEAD").stdout.strip()
     sucios = [l[3:] for l in git("status", "--porcelain").stdout.splitlines()
-              if l[3:] not in ("publicar.py", "publicar.command")]
+              if l[3:] not in ("publicar.py", "publicar.command", "migrar.py")]
     return {"ok": True, "rama": rama, "sucios": sucios}
 
 
+def subir_a_git(mensaje, tocados):
+    """git add + commit + push. Devuelve (ok, etiqueta_fallida, log)."""
+    log = []
+    for etiqueta, args in (
+        ("git add", ["add", "--"] + tocados),
+        ("git commit", ["commit", "-m", mensaje, "--"] + tocados),
+        ("git push", ["push"]),
+    ):
+        r = git(*args)
+        log.append("$ {}\n{}".format(etiqueta, (r.stdout + r.stderr).strip()))
+        if r.returncode != 0:
+            return False, etiqueta, log
+    return True, None, log
+
+
 # =============================================================================
-#  PREPARAR Y PUBLICAR
+#  PREPARAR Y PUBLICAR UN ARTÍCULO
 # =============================================================================
 
 def leer(ruta):
@@ -529,8 +844,6 @@ def siguiente_numero():
 def validar(d, exigir_foto):
     if not d.get("titulo", "").strip():
         raise ErrorSitio("Falta el título.")
-    if d.get("tema") not in TEMAS:
-        raise ErrorSitio("Elige un tema.")
     if not d.get("texto", "").strip():
         raise ErrorSitio("Falta el texto del artículo.")
     if not d.get("lugar", "").strip():
@@ -539,59 +852,80 @@ def validar(d, exigir_foto):
         raise ErrorSitio("Falta la foto del artículo.")
 
 
-def datos_comunes(d):
+def datos_comunes(d, items):
+    r = resolver(d, items)
     n = siguiente_numero()
     return {
         "n": n,
         "num": "{:03d}".format(n),
         "titulo": d["titulo"].strip(),
-        "tema": d["tema"],
         "fecha": fecha_ddmmaa(d.get("fecha")),
         "lugar": d["lugar"].strip(),
         "pie_foto": (d.get("pie_foto") or "").strip(),
         "texto": d["texto"],
+        "tema_slug": r["tema"][0], "tema_nombre": r["tema"][1], "tema_nuevo": r["tema"][2],
+        "subtema_slug": r["subtema"][0], "subtema_nombre": r["subtema"][1],
+        "genero": r["genero"][0], "genero_nombre": r["genero"][1],
+        "serie_slug": r["serie"][0] if r["serie"] else "",
+        "serie_nombre": r["serie"][1] if r["serie"] else "",
+        "serie_nueva": bool(r["serie"] and r["serie"][2]),
     }
 
 
 def vista_previa(d):
     validar(d, exigir_foto=False)
-    c = datos_comunes(d)
+    items = leer_archivo(leer("archivo/index.html"))
+    exigir_migrado(items)
+    c = datos_comunes(d, items)
     return c, html_articulo(c)
 
 
 def publicar(d):
     validar(d, exigir_foto=True)
-    c = datos_comunes(d)
+    archivo_src = leer("archivo/index.html")
+    items = leer_archivo(archivo_src)
+    exigir_migrado(items)
+    c = datos_comunes(d, items)
     n, num = c["n"], c["num"]
     carpeta = REPO / "articulos" / num
     if carpeta.exists():
         raise ErrorSitio("Ya existe articulos/{}.".format(num))
 
     tema_foto = d.get("tema_foto")
+    avisos = []
 
     # --- 1) Calcular TODO en memoria (si algo falla, no se escribe nada) ---
-    avisos = []
-    portada_src = leer("index.html")
-    archivo_src = leer("archivo/index.html")
-    temas_src = leer("temas/index.html")
-
-    archivo_nuevo, total, av = actualizar_archivo(archivo_src, n, num, c)
-    avisos += av
-
     nuevo_item = {
-        "num": num, "img": "post.jpg", "vt": "img-" + num,
-        "tema": esc(TEMAS[c["tema"]]), "fecha": c["fecha"], "titulo": esc(c["titulo"]),
+        "num": num, "img": "post.jpg", "vt": "img-" + num, "fecha": c["fecha"], "titulo": esc(c["titulo"]),
+        "tema_slug": c["tema_slug"], "tema_nombre": c["tema_nombre"], "tema": esc(c["tema_nombre"]),
+        "subtema_slug": c["subtema_slug"], "subtema_nombre": c["subtema_nombre"],
+        "genero": c["genero"], "genero_nombre": c["genero_nombre"],
+        "serie": c["serie_slug"], "serie_nombre": c["serie_nombre"], "tiene_foto": True,
     }
-    portada_nueva, av = actualizar_portada(portada_src, nuevo_item, total)
+    archivo_nuevo, total, av = insertar_celda(archivo_src, nuevo_item)
+    avisos += av
+    items_nuevos = leer_archivo(archivo_nuevo)
+
+    portada_nueva, av = actualizar_portada(leer("index.html"), items_nuevos, total)
     avisos += av
 
-    temas_nuevo, av, resumen_tema = activar_tema(temas_src, c["tema"], bool(tema_foto), d.get("unir_con"))
-    avisos += av
+    temas_nuevo, resumen_tema, foto_tema = None, None, None
+    if c["tema_nuevo"]:
+        temas_nuevo, av, resumen_tema = activar_tema(
+            leer("temas/index.html"), c["tema_slug"], c["tema_nombre"], bool(tema_foto), d.get("unir_con"))
+        avisos += av
+        if tema_foto and resumen_tema:
+            foto_tema = dataurl_a_bytes(tema_foto)
+
+    series_nuevas = None
+    if c["serie_slug"]:
+        series = leer_series_json()
+        if c["serie_nueva"]:
+            series.append({"slug": c["serie_slug"], "nombre": c["serie_nombre"]})
+        series_nuevas = series
 
     articulo_html = html_articulo(c)
-
     foto = dataurl_a_bytes(d["foto"])
-    foto_tema = dataurl_a_bytes(tema_foto) if (tema_foto and resumen_tema) else None
 
     # --- 2) Escribir ---
     log = []
@@ -612,13 +946,25 @@ def publicar(d):
         tocados.append("temas/index.html")
         log.append("temas/index.html: " + resumen_tema)
         if foto_tema:
-            est = guardar_foto(foto_tema, d.get("tema_foto_nombre"), REPO / "temas" / (c["tema"] + ".jpg"))
-            tocados.append("temas/{}.jpg".format(c["tema"]))
-            log.append("temas/{}.jpg ({})".format(c["tema"], est))
+            est = guardar_foto(foto_tema, d.get("tema_foto_nombre"), REPO / "temas" / (c["tema_slug"] + ".jpg"))
+            tocados.append("temas/{}.jpg".format(c["tema_slug"]))
+            log.append("temas/{}.jpg ({})".format(c["tema_slug"], est))
         else:
             avisos.append("El tema nuevo no tiene foto: se ve un recuadro gris. "
                           "Cuando la tengas, guárdala como temas/{}.jpg y añade "
-                          '<img src="{}.jpg" alt=""> dentro de su <span class="nodo-img">.'.format(c["tema"], c["tema"]))
+                          '<img src="{}.jpg" alt=""> dentro de su <span class="nodo-img">.'.format(
+                              c["tema_slug"], c["tema_slug"]))
+
+    if series_nuevas is not None:
+        (REPO / CARPETA_SERIES).mkdir(exist_ok=True)
+        if c["serie_nueva"]:
+            shutil.copyfile(str(carpeta / "post.jpg"), str(REPO / CARPETA_SERIES / (c["serie_slug"] + ".jpg")))
+            log.append("{}/{}.jpg: portada de la {} nueva (la foto de este artículo)".format(
+                CARPETA_SERIES, c["serie_slug"], NOMBRE_SERIE.lower()))
+        (REPO / CARPETA_SERIES / "series.json").write_text(series_json_texto(series_nuevas), encoding="utf-8")
+        (REPO / CARPETA_SERIES / "index.html").write_text(pagina_series(series_nuevas, items_nuevos), encoding="utf-8")
+        tocados.append(CARPETA_SERIES)
+        log.append("{}/index.html actualizado".format(CARPETA_SERIES))
 
     try:
         FICHERO_LUGAR.write_text(c["lugar"], encoding="utf-8")
@@ -626,27 +972,119 @@ def publicar(d):
         pass
 
     # --- 3) Git ---
-    subido = False
-    git_log = []
+    subido, git_log = False, []
     if not d.get("solo_archivos"):
-        msg = "Nuevo artículo: " + c["titulo"]
-        for etiqueta, args in (
-            ("git add", ["add", "--"] + tocados),
-            ("git commit", ["commit", "-m", msg, "--"] + tocados),
-            ("git push", ["push"]),
-        ):
-            r = git(*args)
-            salida = (r.stdout + r.stderr).strip()
-            git_log.append("$ {}\n{}".format(etiqueta, salida))
-            if r.returncode != 0:
-                return {
-                    "ok": False,
-                    "error": "Los archivos están creados, pero falló «{}». Mira el detalle abajo.".format(etiqueta),
-                    "log": log, "avisos": avisos, "git": git_log, "num": num,
-                }
+        ok, falla, git_log = subir_a_git("Nuevo artículo: " + c["titulo"], tocados)
+        if not ok:
+            return {"ok": False,
+                    "error": "Los archivos están creados, pero falló «{}». Mira el detalle abajo.".format(falla),
+                    "log": log, "avisos": avisos, "git": git_log, "num": num}
         subido = True
 
     return {"ok": True, "num": num, "log": log, "avisos": avisos, "git": git_log, "subido": subido}
+
+
+# =============================================================================
+#  GESTOR DE SERIES (agrupar artículos ya publicados)
+# =============================================================================
+
+def guardar_serie(d):
+    archivo_src = leer("archivo/index.html")
+    items = leer_archivo(archivo_src)
+    exigir_migrado(items)
+    por_num = {i["num"]: i for i in items}
+    series = leer_series_json()
+    existentes = {s["slug"]: s for s in series}
+
+    marcados = [n for n in (d.get("articulos") or []) if n in por_num]
+    if not marcados:
+        raise ErrorSitio("Marca al menos un artículo para la {}.".format(NOMBRE_SERIE.lower()))
+
+    if d.get("serie") == NUEVO:
+        slug, nombre = _nombre_nuevo(d.get("nombre"), "de la {} nueva".format(NOMBRE_SERIE.lower()))
+        if slug in existentes:
+            raise ErrorSitio("Ya existe una {} llamada «{}».".format(NOMBRE_SERIE.lower(), nombre))
+        series.append({"slug": slug, "nombre": nombre})
+        es_nueva = True
+    elif d.get("serie") in existentes:
+        slug, nombre, es_nueva = d["serie"], existentes[d["serie"]]["nombre"], False
+    else:
+        raise ErrorSitio("Elige una {}.".format(NOMBRE_SERIE.lower()))
+
+    # Qué artículos cambian de serie
+    cambios, log, avisos = {}, [], []
+    for it in items:
+        antes = it["serie"]
+        if it["num"] in marcados:
+            if antes != slug:
+                if antes:
+                    avisos.append("El artículo {} pasa de «{}» a «{}».".format(it["num"], it["serie_nombre"], nombre))
+                cambios[it["num"]] = dict(it, serie=slug, serie_nombre=nombre)
+        elif antes == slug:
+            cambios[it["num"]] = dict(it, serie="", serie_nombre="")
+
+    if not cambios and not d.get("foto") and not es_nueva:
+        raise ErrorSitio("No hay nada que cambiar.")
+
+    # Aplicar en memoria
+    archivo_nuevo = reescribir_celdas(archivo_src, cambios)
+    items_nuevos = leer_archivo(archivo_nuevo)
+    articulos_nuevos = {}
+    for num, it in cambios.items():
+        ruta = "articulos/{}/index.html".format(num)
+        articulos_nuevos[ruta] = poner_serie_articulo(leer(ruta), it["serie"], it["serie_nombre"], num)
+
+    # Series que se quedan vacías desaparecen
+    cuentas = {}
+    for it in items_nuevos:
+        if it["serie"]:
+            cuentas[it["serie"]] = cuentas.get(it["serie"], 0) + 1
+    vacias = [s for s in series if cuentas.get(s["slug"], 0) == 0]
+    series = [s for s in series if cuentas.get(s["slug"], 0) > 0]
+    for s in vacias:
+        avisos.append("La {} «{}» se ha quedado sin artículos y se ha quitado (su foto sigue en {}/).".format(
+            NOMBRE_SERIE.lower(), s["nombre"], CARPETA_SERIES))
+
+    # Portada de la serie
+    carpeta_s = REPO / CARPETA_SERIES
+    foto = dataurl_a_bytes(d["foto"]) if d.get("foto") else None
+    portada_origen = None
+    if not foto and not (carpeta_s / (slug + ".jpg")).exists():
+        primero = max(marcados, key=int)
+        portada_origen = REPO / "articulos" / primero / por_num[primero]["img"]
+        if not portada_origen.is_file():
+            raise ErrorSitio("No encuentro la foto del artículo {} para usarla de portada.".format(primero))
+
+    # Escribir
+    carpeta_s.mkdir(exist_ok=True)
+    (REPO / "archivo" / "index.html").write_text(archivo_nuevo, encoding="utf-8")
+    log.append("archivo/index.html: {} artículo(s) actualizados".format(len(cambios)))
+    for ruta, texto in articulos_nuevos.items():
+        (REPO / ruta).write_text(texto, encoding="utf-8")
+    if articulos_nuevos:
+        log.append("Páginas de artículo actualizadas: " + ", ".join(sorted(r.split("/")[1] for r in articulos_nuevos)))
+    if foto:
+        est = guardar_foto(foto, d.get("foto_nombre"), carpeta_s / (slug + ".jpg"))
+        log.append("{}/{}.jpg ({})".format(CARPETA_SERIES, slug, est))
+    elif portada_origen:
+        shutil.copyfile(str(portada_origen), str(carpeta_s / (slug + ".jpg")))
+        log.append("{}/{}.jpg: foto del artículo {} (puedes cambiarla subiendo otra)".format(
+            CARPETA_SERIES, slug, portada_origen.parent.name))
+    (carpeta_s / "series.json").write_text(series_json_texto(series), encoding="utf-8")
+    (carpeta_s / "index.html").write_text(pagina_series(series, items_nuevos), encoding="utf-8")
+    log.append("{}/index.html actualizado ({} {})".format(CARPETA_SERIES, len(series), NOMBRE_SERIES.lower()))
+
+    tocados = ["archivo/index.html", CARPETA_SERIES] + sorted(articulos_nuevos.keys())
+
+    subido, git_log = False, []
+    if not d.get("solo_archivos"):
+        ok, falla, git_log = subir_a_git("{}: {}".format(NOMBRE_SERIE, nombre), tocados)
+        if not ok:
+            return {"ok": False,
+                    "error": "Los archivos están actualizados, pero falló «{}». Mira el detalle abajo.".format(falla),
+                    "log": log, "avisos": avisos, "git": git_log}
+        subido = True
+    return {"ok": True, "log": log, "avisos": avisos, "git": git_log, "subido": subido, "serie": nombre}
 
 
 # =============================================================================
@@ -659,10 +1097,12 @@ PREVIEW = {}   # {"num": "007", "html": "...", "foto": bytes, "mime": "image/jpe
 def estado():
     try:
         n = siguiente_numero()
-        activos = [a[0] for a in nodos_activos(leer("temas/index.html"))]
+        items = leer_archivo(leer("archivo/index.html"))
+        exigir_migrado(items)
+        tax = taxonomia(items)
         error = None
     except ErrorSitio as e:
-        n, activos, error = 0, [], str(e)
+        n, items, tax, error = 0, [], {"temas": {}, "generos": {}, "series": {}}, str(e)
     lugar = LUGAR_POR_DEFECTO
     try:
         if FICHERO_LUGAR.is_file():
@@ -674,13 +1114,22 @@ def estado():
         "numero": "{:03d}".format(n),
         "hoy": datetime.date.today().isoformat(),
         "lugar": lugar,
-        "temas": [{"slug": s, "nombre": nom, "activo": s in activos} for s, nom in TEMAS.items()],
+        "nombre_serie": NOMBRE_SERIE,
+        "nombre_series": NOMBRE_SERIES,
+        "temas": [{"slug": s, "nombre": t["nombre"], "con_articulos": t["con_articulos"],
+                   "subtemas": [{"slug": a, "nombre": b} for a, b in t["subtemas"].items()]}
+                  for s, t in tax["temas"].items()],
+        "generos": [{"slug": s, "nombre": nom} for s, nom in tax["generos"].items()],
+        "series": [{"slug": s, "nombre": v["nombre"], "n": v["n"]} for s, v in tax["series"].items()],
+        "articulos": [{"num": i["num"], "titulo": html.unescape(i["titulo"]), "fecha": i["fecha"],
+                       "serie": i["serie"], "serie_nombre": i["serie_nombre"]}
+                      for i in sorted(items, key=lambda x: int(x["num"]), reverse=True)],
         "git": estado_git(),
     }
 
 
 class Manejador(http.server.BaseHTTPRequestHandler):
-    server_version = "publicar/1.0"
+    server_version = "publicar/2.0"
 
     def log_message(self, *args):
         pass
@@ -758,6 +1207,9 @@ class Manejador(http.server.BaseHTTPRequestHandler):
                 PREVIEW.clear()
                 return self._json(resultado)
 
+            if ruta == "/__publicar/api/serie":
+                return self._json(guardar_serie(datos))
+
             return self._json({"ok": False, "error": "Ruta desconocida."}, 404)
         except ErrorSitio as e:
             return self._json({"ok": False, "error": str(e)})
@@ -779,17 +1231,23 @@ PAGINA = r"""<!doctype html>
   :root { --ink:#111; --muted:#8a8a8a; --line:#dcdcdc; --bad:#b3261e; --ok:#1b6e3c; }
   * { box-sizing: border-box; }
   body { margin:0; font:15px/1.5 system-ui,-apple-system,"Segoe UI",Helvetica,Arial,sans-serif; color:var(--ink); background:#fff; }
+  [hidden] { display:none !important; }
   .app { display:grid; grid-template-columns:minmax(380px,520px) 1fr; height:100vh; }
-  .panel { padding:24px 28px 40px; border-right:1px solid var(--line); overflow:auto; }
-  h1 { font-size:20px; margin:0 0 20px; letter-spacing:-0.01em; }
+  .panel { padding:20px 28px 40px; border-right:1px solid var(--line); overflow:auto; }
+  h1 { font-size:20px; margin:0 0 18px; letter-spacing:-0.01em; }
   .muted { color:var(--muted); font-weight:400; }
+  .tabs { display:flex; gap:6px; margin-bottom:18px; border-bottom:1px solid var(--line); }
+  .tab { border:0; border-bottom:2px solid transparent; border-radius:0; background:none; padding:8px 12px; color:var(--muted); }
+  .tab:hover { background:none; color:var(--ink); }
+  .tab.activa { color:var(--ink); border-bottom-color:var(--ink); }
   label { display:block; font-size:12px; color:var(--muted); margin:0 0 16px; }
   input[type=text], input[type=date], select, textarea {
     display:block; width:100%; margin-top:5px; padding:10px 11px; font:inherit; color:var(--ink);
     border:1px solid var(--line); border-radius:6px; background:#fff;
   }
+  input.extra { margin-top:8px; }
   input:focus, select:focus, textarea:focus { outline:none; border-color:var(--ink); }
-  textarea { min-height:280px; resize:vertical; line-height:1.55; }
+  textarea { min-height:260px; resize:vertical; line-height:1.55; }
   .fila { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
   .ayuda { font-size:12px; color:var(--muted); margin:-8px 0 16px; }
   .drop { margin-top:5px; border:1px dashed #bbb; border-radius:6px; padding:16px; text-align:center;
@@ -800,6 +1258,10 @@ PAGINA = r"""<!doctype html>
   .caja p { margin:0 0 10px; font-size:13px; }
   .checks label { display:inline-flex; gap:6px; align-items:center; margin:0 14px 6px 0; color:var(--ink); font-size:13px; }
   .check { display:flex; gap:8px; align-items:center; color:var(--ink); font-size:13px; }
+  .lista { border:1px solid var(--line); border-radius:6px; max-height:320px; overflow:auto; margin:5px 0 16px; }
+  .lista label { display:flex; gap:10px; align-items:baseline; margin:0; padding:9px 12px; color:var(--ink); font-size:13px; border-bottom:1px solid var(--line); }
+  .lista label:last-child { border-bottom:0; }
+  .lista small { color:var(--muted); }
   .botones { display:flex; gap:10px; margin-top:6px; }
   button { font:inherit; padding:11px 18px; border:1px solid var(--ink); background:#fff; color:var(--ink);
            border-radius:6px; cursor:pointer; }
@@ -810,7 +1272,7 @@ PAGINA = r"""<!doctype html>
   #msg { margin-top:18px; font-size:14px; }
   #msg.err { color:var(--bad); } #msg.ok { color:var(--ok); }
   #msg ul { margin:8px 0 0; padding-left:18px; color:var(--ink); font-size:13px; }
-  #msg .aviso { color:#8a5a00; }
+  #msg li.aviso { color:#8a5a00; }
   pre { background:#f6f6f6; border-radius:6px; padding:12px; font-size:12px; white-space:pre-wrap; overflow:auto; }
   .git-info { font-size:12px; color:var(--muted); margin-top:20px; }
   .vista { background:#f1f1f1; display:flex; flex-direction:column; min-width:0; }
@@ -826,59 +1288,111 @@ PAGINA = r"""<!doctype html>
 <body>
 <div class="app">
 
-  <form class="panel" id="f" autocomplete="off" onsubmit="return false">
-    <h1>Nuevo artículo <span class="muted" id="num"></span></h1>
+  <div class="panel">
+    <div class="tabs">
+      <button type="button" class="tab activa" id="tab-art">Nuevo artículo</button>
+      <button type="button" class="tab" id="tab-ser">Series</button>
+    </div>
 
-    <label>Título
-      <input type="text" id="titulo" placeholder="Título del artículo">
-    </label>
+    <!-- ============ NUEVO ARTÍCULO ============ -->
+    <form id="f" autocomplete="off" onsubmit="return false">
+      <h1>Nuevo artículo <span class="muted" id="num"></span></h1>
 
-    <div class="fila">
-      <label>Tema
-        <select id="tema"></select>
+      <label>Título
+        <input type="text" id="titulo" placeholder="Título del artículo">
       </label>
-      <label>Fecha
-        <input type="date" id="fecha">
+
+      <div class="fila">
+        <label>Tema
+          <select id="tema"></select>
+          <input type="text" class="extra" id="tema-nuevo" placeholder="Nombre del tema nuevo" hidden>
+        </label>
+        <label>Subtema
+          <select id="subtema"></select>
+          <input type="text" class="extra" id="subtema-nuevo" placeholder="Nombre del subtema nuevo" hidden>
+        </label>
+      </div>
+
+      <div class="caja" id="nuevo-tema" hidden>
+        <p><strong>Tema nuevo en Temas.</strong> Se activará solo, en un hueco libre de la pantalla.</p>
+        <div class="drop" id="drop-tema">Foto del tema (opcional): arrastra o haz clic</div>
+        <input type="file" id="file-tema" accept="image/*" hidden>
+        <p style="margin-top:12px">Unir con (si no marcas ninguno, se une al más cercano):</p>
+        <div class="checks" id="unir"></div>
+      </div>
+
+      <div class="fila">
+        <label>Género
+          <select id="genero"></select>
+          <input type="text" class="extra" id="genero-nuevo" placeholder="Nombre del género nuevo" hidden>
+        </label>
+        <label><span id="rotulo-serie">Serie</span> (opcional)
+          <select id="serie"></select>
+          <input type="text" class="extra" id="serie-nueva" placeholder="Nombre nuevo" hidden>
+        </label>
+      </div>
+
+      <div class="fila">
+        <label>Fecha
+          <input type="date" id="fecha">
+        </label>
+        <label>Lugar de escritura
+          <input type="text" id="lugar">
+        </label>
+      </div>
+
+      <label>Foto del artículo
+        <div class="drop" id="drop">Arrastra la foto aquí o haz clic<br>(se guarda como post.jpg)</div>
+        <input type="file" id="file" accept="image/*" hidden>
       </label>
-    </div>
 
-    <div class="caja" id="nuevo-tema" hidden>
-      <p><strong>Tema nuevo en Temas.</strong> Se activará solo, en un hueco libre de la pantalla.</p>
-      <div class="drop" id="drop-tema">Foto del tema (opcional): arrastra o haz clic</div>
-      <input type="file" id="file-tema" accept="image/*" hidden>
-      <p style="margin-top:12px">Unir con (si no marcas ninguno, se une al más cercano):</p>
-      <div class="checks" id="unir"></div>
-    </div>
+      <label>Pie de foto (opcional)
+        <input type="text" id="pie">
+      </label>
 
-    <label>Lugar de escritura
-      <input type="text" id="lugar">
-    </label>
+      <label>Texto
+        <textarea id="texto" placeholder="Pega aquí el texto. Una línea en blanco separa los párrafos."></textarea>
+      </label>
+      <p class="ayuda">*cursiva* · **negrita** · [texto](https://enlace)</p>
 
-    <label>Foto del artículo
-      <div class="drop" id="drop">Arrastra la foto aquí o haz clic<br>(se guarda como post.jpg)</div>
-      <input type="file" id="file" accept="image/*" hidden>
-    </label>
+      <label class="check"><input type="checkbox" id="solo"> Solo crear los archivos, sin subir a git todavía</label>
 
-    <label>Pie de foto (opcional)
-      <input type="text" id="pie">
-    </label>
+      <div class="botones">
+        <button type="button" id="btn-prev">Vista previa</button>
+        <button type="button" id="btn-pub" class="primario">Publicar</button>
+      </div>
+    </form>
 
-    <label>Texto
-      <textarea id="texto" placeholder="Pega aquí el texto. Una línea en blanco separa los párrafos."></textarea>
-    </label>
-    <p class="ayuda">*cursiva* · **negrita** · [texto](https://enlace)</p>
+    <!-- ============ SERIES ============ -->
+    <form id="g" autocomplete="off" onsubmit="return false" hidden>
+      <h1 id="h-series">Series</h1>
+      <p class="ayuda" style="margin-top:-8px">Agrupa artículos ya publicados. Un artículo solo puede estar en una a la vez.</p>
 
-    <label class="check"><input type="checkbox" id="solo"> Solo crear los archivos, sin subir a git todavía</label>
+      <label><span class="r-serie">Serie</span>
+        <select id="s-serie"></select>
+        <input type="text" class="extra" id="s-nombre" placeholder="Nombre nuevo" hidden>
+      </label>
 
-    <div class="botones">
-      <button type="button" id="btn-prev">Vista previa</button>
-      <button type="button" id="btn-pub" class="primario">Publicar</button>
-    </div>
+      <label>Foto (opcional: si no, se usa la del artículo más reciente)
+        <div class="drop" id="s-drop">Arrastra una foto aquí o haz clic</div>
+        <input type="file" id="s-file" accept="image/*" hidden>
+      </label>
+
+      <label>Artículos que forman parte
+        <div class="lista" id="s-lista"></div>
+      </label>
+
+      <label class="check"><input type="checkbox" id="s-solo"> Solo crear los archivos, sin subir a git todavía</label>
+
+      <div class="botones">
+        <button type="button" id="btn-serie" class="primario">Guardar</button>
+      </div>
+    </form>
 
     <div id="msg"></div>
     <pre id="git" hidden></pre>
     <div class="git-info" id="git-info"></div>
-  </form>
+  </div>
 
   <section class="vista">
     <div class="barra">
@@ -894,8 +1408,9 @@ PAGINA = r"""<!doctype html>
 
 <script>
   var $ = function (s) { return document.querySelector(s); };
+  var NUEVO = "__nuevo__";
   var E = null;
-  var foto = null, fotoNombre = "", temaFoto = null, temaFotoNombre = "";
+  var foto = null, fotoNombre = "", temaFoto = null, temaFotoNombre = "", serieFoto = null, serieFotoNombre = "";
 
   function api(ruta, datos) {
     return fetch("/__publicar/api/" + ruta, {
@@ -914,6 +1429,19 @@ PAGINA = r"""<!doctype html>
     });
   }
 
+  function opcion(valor, texto) {
+    var o = document.createElement("option");
+    o.value = valor; o.textContent = texto;
+    return o;
+  }
+  function llenar(sel, opciones, vacio) {
+    var antes = sel.value;
+    sel.innerHTML = "";
+    if (vacio) sel.appendChild(opcion("", vacio));
+    opciones.forEach(function (o) { sel.appendChild(opcion(o[0], o[1])); });
+    if ([].some.call(sel.options, function (o) { return o.value === antes; })) sel.value = antes;
+  }
+
   // Zona de arrastrar y soltar
   function zona(drop, input, alElegir) {
     drop.addEventListener("click", function () { input.click(); });
@@ -927,21 +1455,31 @@ PAGINA = r"""<!doctype html>
     drop.addEventListener("drop", function (e) { if (e.dataTransfer.files[0]) alElegir(e.dataTransfer.files[0]); });
   }
 
-  function mostrarMiniatura(drop, dataurl, nombre) {
-    drop.innerHTML = '<img src="' + dataurl + '" alt=""><span>' + nombre.replace(/</g, "&lt;") + " · clic para cambiar</span>";
+  function miniatura(drop, dataurl, nombre) {
+    drop.textContent = "";
+    var im = document.createElement("img"); im.src = dataurl; im.alt = "";
+    var sp = document.createElement("span"); sp.textContent = nombre + " · clic para cambiar";
+    drop.appendChild(im); drop.appendChild(sp);
   }
 
   zona($("#drop"), $("#file"), function (f) {
-    leer(f).then(function (d) { foto = d; fotoNombre = f.name; mostrarMiniatura($("#drop"), d, f.name); });
+    leer(f).then(function (d) { foto = d; fotoNombre = f.name; miniatura($("#drop"), d, f.name); });
   });
   zona($("#drop-tema"), $("#file-tema"), function (f) {
-    leer(f).then(function (d) { temaFoto = d; temaFotoNombre = f.name; mostrarMiniatura($("#drop-tema"), d, f.name); });
+    leer(f).then(function (d) { temaFoto = d; temaFotoNombre = f.name; miniatura($("#drop-tema"), d, f.name); });
+  });
+  zona($("#s-drop"), $("#s-file"), function (f) {
+    leer(f).then(function (d) { serieFoto = d; serieFotoNombre = f.name; miniatura($("#s-drop"), d, f.name); });
   });
 
   function datos() {
     var unir = [].slice.call(document.querySelectorAll("#unir input:checked")).map(function (c) { return c.value; });
     return {
-      titulo: $("#titulo").value, tema: $("#tema").value, fecha: $("#fecha").value, lugar: $("#lugar").value,
+      titulo: $("#titulo").value, fecha: $("#fecha").value, lugar: $("#lugar").value,
+      tema: $("#tema").value, tema_nuevo: $("#tema-nuevo").value,
+      subtema: $("#subtema").value, subtema_nuevo: $("#subtema-nuevo").value,
+      genero: $("#genero").value, genero_nuevo: $("#genero-nuevo").value,
+      serie: $("#serie").value, serie_nueva: $("#serie-nueva").value,
       pie_foto: $("#pie").value, texto: $("#texto").value,
       foto: foto, foto_nombre: fotoNombre,
       tema_foto: temaFoto, tema_foto_nombre: temaFotoNombre, unir_con: unir,
@@ -949,43 +1487,116 @@ PAGINA = r"""<!doctype html>
     };
   }
 
-  function msg(clase, html) { var m = $("#msg"); m.className = clase; m.innerHTML = html; }
-  function lista(items, clase) {
-    if (!items || !items.length) return "";
-    return "<ul" + (clase ? ' class="' + clase + '"' : "") + ">" + items.map(function (i) {
-      return "<li" + (clase ? ' class="' + clase + '"' : "") + ">" + i.replace(/</g, "&lt;") + "</li>";
-    }).join("") + "</ul>";
+  function msg(clase, texto, items, avisos) {
+    var m = $("#msg");
+    m.className = clase;
+    m.textContent = texto;
+    [[items, ""], [avisos, "aviso"]].forEach(function (par) {
+      if (!par[0] || !par[0].length) return;
+      var ul = document.createElement("ul");
+      par[0].forEach(function (t) {
+        var li = document.createElement("li"); li.textContent = t;
+        if (par[1]) li.className = par[1];
+        ul.appendChild(li);
+      });
+      m.appendChild(ul);
+    });
+  }
+
+  function temaActual() {
+    return E && E.temas.filter(function (t) { return t.slug === $("#tema").value; })[0];
+  }
+
+  function refrescarSubtemas() {
+    var t = temaActual(), esNuevo = $("#tema").value === NUEVO;
+    var subs = t ? t.subtemas.map(function (s) { return [s.slug, s.nombre]; }) : [];
+    llenar($("#subtema"), subs.concat([[NUEVO, "＋ Subtema nuevo…"]]), "Elige un subtema…");
+    if (esNuevo) $("#subtema").value = NUEVO;
+    $("#subtema").disabled = esNuevo;
+    $("#tema-nuevo").hidden = !esNuevo;
+    $("#nuevo-tema").hidden = !(esNuevo || (t && !t.con_articulos));
+    refrescarExtras();
+  }
+  function refrescarExtras() {
+    $("#subtema-nuevo").hidden = $("#subtema").value !== NUEVO;
+    $("#genero-nuevo").hidden = $("#genero").value !== NUEVO;
+    $("#serie-nueva").hidden = $("#serie").value !== NUEVO;
   }
 
   function cargarEstado() {
     return api("estado").then(function (e) {
       E = e;
-      if (e.error) { msg("err", e.error); }
+      if (e.error) msg("err", e.error);
       $("#num").textContent = "· nº " + e.numero;
       if (!$("#fecha").value) $("#fecha").value = e.hoy;
       if (!$("#lugar").value) $("#lugar").value = e.lugar;
+      $("#rotulo-serie").textContent = e.nombre_serie;
+      document.querySelectorAll(".r-serie").forEach(function (n) { n.textContent = e.nombre_serie; });
+      $("#h-series").textContent = e.nombre_series;
+      $("#tab-ser").textContent = e.nombre_series;
 
-      var sel = $("#tema"), actual = sel.value;
-      sel.innerHTML = '<option value="">Elige un tema…</option>' + e.temas.map(function (t) {
-        return '<option value="' + t.slug + '">' + t.nombre + (t.activo ? "" : " · nuevo en Temas") + "</option>";
-      }).join("");
-      sel.value = actual;
+      llenar($("#tema"), e.temas.map(function (t) { return [t.slug, t.nombre]; }).concat([[NUEVO, "＋ Tema nuevo…"]]), "Elige un tema…");
+      refrescarSubtemas();
+      llenar($("#genero"), e.generos.map(function (g) { return [g.slug, g.nombre]; }).concat([[NUEVO, "＋ Género nuevo…"]]), "Elige un género…");
+      llenar($("#serie"), e.series.map(function (s) { return [s.slug, s.nombre + " (" + s.n + ")"]; })
+        .concat([[NUEVO, "＋ " + e.nombre_serie + " nueva…"]]), "— Ninguna —");
+      refrescarExtras();
 
-      $("#unir").innerHTML = e.temas.filter(function (t) { return t.activo; }).map(function (t) {
-        return '<label><input type="checkbox" value="' + t.slug + '"> ' + t.nombre + "</label>";
-      }).join("");
+      $("#unir").innerHTML = "";
+      e.temas.filter(function (t) { return t.con_articulos; }).forEach(function (t) {
+        var l = document.createElement("label");
+        var c = document.createElement("input"); c.type = "checkbox"; c.value = t.slug;
+        l.appendChild(c); l.appendChild(document.createTextNode(" " + t.nombre));
+        $("#unir").appendChild(l);
+      });
+
+      // Pestaña de series
+      llenar($("#s-serie"), e.series.map(function (s) { return [s.slug, s.nombre + " (" + s.n + ")"]; })
+        .concat([[NUEVO, "＋ " + e.nombre_serie + " nueva…"]]), "Elige…");
+      pintarLista();
 
       var g = e.git;
       $("#git-info").textContent = !g.ok ? "Esta carpeta no es un repositorio git: solo podrás crear los archivos."
         : "Rama: " + g.rama + (g.sucios.length ? " · otros cambios sin subir (no se tocan): " + g.sucios.join(", ") : "");
-      if (!g.ok) $("#solo").checked = true;
+      if (!g.ok) { $("#solo").checked = true; $("#s-solo").checked = true; }
     });
   }
 
-  $("#tema").addEventListener("change", function () {
-    var t = E && E.temas.filter(function (x) { return x.slug === $("#tema").value; })[0];
-    $("#nuevo-tema").hidden = !(t && !t.activo);
+  function pintarLista() {
+    var slug = $("#s-serie").value, cont = $("#s-lista");
+    cont.innerHTML = "";
+    (E ? E.articulos : []).forEach(function (a) {
+      var l = document.createElement("label");
+      var c = document.createElement("input"); c.type = "checkbox"; c.value = a.num;
+      c.checked = !!slug && slug !== NUEVO && a.serie === slug;
+      var t = document.createElement("span");
+      t.textContent = a.num + " · " + a.titulo + " ";
+      var s = document.createElement("small");
+      s.textContent = a.fecha + (a.serie && a.serie !== slug ? " · ahora en «" + a.serie_nombre + "»" : "");
+      t.appendChild(s);
+      l.appendChild(c); l.appendChild(t);
+      cont.appendChild(l);
+    });
+  }
+
+  $("#tema").addEventListener("change", refrescarSubtemas);
+  $("#subtema").addEventListener("change", refrescarExtras);
+  $("#genero").addEventListener("change", refrescarExtras);
+  $("#serie").addEventListener("change", refrescarExtras);
+  $("#s-serie").addEventListener("change", function () {
+    $("#s-nombre").hidden = $("#s-serie").value !== NUEVO;
+    pintarLista();
   });
+
+  function pestana(cual) {
+    var art = cual === "art";
+    $("#f").hidden = !art; $("#g").hidden = art;
+    $("#tab-art").classList.toggle("activa", art);
+    $("#tab-ser").classList.toggle("activa", !art);
+    msg("", "");
+  }
+  $("#tab-art").addEventListener("click", function () { pestana("art"); });
+  $("#tab-ser").addEventListener("click", function () { pestana("ser"); });
 
   $("#btn-prev").addEventListener("click", function () {
     msg("", "");
@@ -996,24 +1607,46 @@ PAGINA = r"""<!doctype html>
     });
   });
 
+  function terminar(r, textoOk, limpiar) {
+    $("#btn-pub").disabled = false; $("#btn-prev").disabled = false; $("#btn-serie").disabled = false;
+    if (r.git && r.git.length) { $("#git").textContent = r.git.join("\n\n"); $("#git").hidden = false; }
+    if (!r.ok) return msg("err", r.error || "Algo ha fallado.", r.log, r.avisos);
+    msg("ok", textoOk, r.log, r.avisos);
+    limpiar();
+    cargarEstado();
+  }
+
   $("#btn-pub").addEventListener("click", function () {
     var d = datos();
     if (!d.solo_archivos && !confirm("¿Publicar «" + (d.titulo || "sin título") + "» y subirlo a la web?")) return;
     $("#btn-pub").disabled = true; $("#btn-prev").disabled = true;
     msg("", "Publicando…"); $("#git").hidden = true;
     api("publicar", d).then(function (r) {
-      $("#btn-pub").disabled = false; $("#btn-prev").disabled = false;
-      var cuerpo = lista(r.log) + lista(r.avisos, "aviso");
-      if (r.git && r.git.length) { $("#git").textContent = r.git.join("\n\n"); $("#git").hidden = false; }
-      if (!r.ok) return msg("err", (r.error || "Algo ha fallado.") + cuerpo);
-      msg("ok", (r.subido ? "✓ Publicado y subido (artículo " + r.num + ")." : "✓ Archivos creados (artículo " + r.num + "), sin subir a git.") + cuerpo);
-      // Dejar el formulario listo para el siguiente
-      foto = null; temaFoto = null;
-      ["titulo", "pie", "texto"].forEach(function (id) { $("#" + id).value = ""; });
-      $("#tema").value = ""; $("#nuevo-tema").hidden = true;
-      $("#drop").innerHTML = "Arrastra la foto aquí o haz clic<br>(se guarda como post.jpg)";
-      $("#drop-tema").innerHTML = "Foto del tema (opcional): arrastra o haz clic";
-      cargarEstado();
+      terminar(r, r.subido ? "✓ Publicado y subido (artículo " + r.num + ")." : "✓ Archivos creados (artículo " + r.num + "), sin subir a git.", function () {
+        foto = null; temaFoto = null;
+        ["titulo", "pie", "texto", "tema-nuevo", "subtema-nuevo", "genero-nuevo", "serie-nueva"].forEach(function (id) { $("#" + id).value = ""; });
+        ["tema", "subtema", "genero", "serie"].forEach(function (id) { $("#" + id).value = ""; });
+        $("#drop").innerHTML = "Arrastra la foto aquí o haz clic<br>(se guarda como post.jpg)";
+        $("#drop-tema").textContent = "Foto del tema (opcional): arrastra o haz clic";
+      });
+    });
+  });
+
+  $("#btn-serie").addEventListener("click", function () {
+    var sel = $("#s-serie").value;
+    var d = {
+      serie: sel, nombre: $("#s-nombre").value, foto: serieFoto, foto_nombre: serieFotoNombre,
+      articulos: [].slice.call(document.querySelectorAll("#s-lista input:checked")).map(function (c) { return c.value; }),
+      solo_archivos: $("#s-solo").checked
+    };
+    if (!d.solo_archivos && !confirm("¿Guardar los cambios y subirlos a la web?")) return;
+    $("#btn-serie").disabled = true;
+    msg("", "Guardando…"); $("#git").hidden = true;
+    api("serie", d).then(function (r) {
+      terminar(r, r.subido ? "✓ «" + r.serie + "» guardada y subida." : "✓ «" + r.serie + "» guardada, sin subir a git.", function () {
+        serieFoto = null; $("#s-nombre").value = ""; $("#s-nombre").hidden = true;
+        $("#s-drop").textContent = "Arrastra una foto aquí o haz clic";
+      });
     });
   });
 
