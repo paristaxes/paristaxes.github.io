@@ -564,6 +564,7 @@ input {
   border: 1px solid var(--ink);
   cursor: pointer;
   transition: background-color 0.2s ease, color 0.2s ease;
+  margin-bottom: 40px;
 }
 
 .shuffle-btn:hover,
