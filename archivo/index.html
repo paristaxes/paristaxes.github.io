@@ -24,8 +24,8 @@
 
   <main class="page-top">
     <div class="section-head meta reveal">
-      <span style="align-self: baseline;"><span id="titulo">Archivo</span> <span id="cuenta">(07)</span> <a id="vertodo" href="index.html" hidden>— ver todo</a></span>
-      <a class="btn-linea" href="../series/index.html" style="align-self: baseline;">Series</a>
+      <span style="align-self: baseline;"><a href="index.html">Archivo</a> <span id="cuenta">(07)</span><span id="ruta"></span></span>
+      <span style="align-self: baseline; text-align: right;"><a href="../series/index.html">Series</a> <span id="cuenta-series">(01)</span><span id="ruta-series"></span></span>
     </div>
 	
 	 <div class="grid">
@@ -84,34 +84,46 @@
   </main>
 
   <script>
+    // Cabecera: Archivo (total) a la izquierda · Series (total) a la derecha, y debajo de cada una la ruta donde estás.
     // Filtros:  ?tema=cultura (agrupado por subtemas) · ?tema=cine · ?genero=critica · ?serie=nombre
     try { (function () {
       var q = new URLSearchParams(location.search);
       var tema = q.get("tema"), genero = q.get("genero"), serie = q.get("serie");
-      if (!tema && !genero && !serie) return;
 
       var celdas = [].slice.call(document.querySelectorAll(".cell"));
       var n2 = function (n) { return (n < 10 ? "0" : "") + n; };
       var temas = function (c) { return (c.dataset.temas || "").split(/\s+/); };
       var esc = function (t) { return String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;"); };
-      var visibles = [], titulo = "Archivo", agrupar = false;
+      // Si falta alguno de los elementos de la cabecera, se omite (nunca bloquea la página)
+      var poner = function (id, fn) { var el = document.getElementById(id); if (el) fn(el); };
+
+      // Los dos totales se calculan siempre, también sin filtro
+      var series = {};
+      celdas.forEach(function (c) { if (c.dataset.serie) series[c.dataset.serie] = 1; });
+      poner("cuenta", function (el) { el.textContent = "(" + n2(celdas.length) + ")"; });
+      poner("cuenta-series", function (el) { el.textContent = "(" + n2(Object.keys(series).length) + ")"; });
+
+      if (!tema && !genero && !serie) return;
+
+      var visibles = [], ruta = "", rutaSeries = "", agrupar = false;
+      var fin = function (nombre) { return esc(nombre) + " (" + n2(visibles.length) + ")"; };
 
       if (serie) {
         visibles = celdas.filter(function (c) { return c.dataset.serie === serie; });
-        titulo = "Archivo / Serie / " + esc(visibles.length ? visibles[0].dataset.serieN : serie);
+        rutaSeries = " / " + fin(visibles.length ? visibles[0].dataset.serieN : serie);
       } else if (genero) {
         visibles = celdas.filter(function (c) { return c.dataset.genero === genero; });
-        titulo = "Archivo / " + esc(visibles.length ? visibles[0].dataset.generoN : genero);
+        ruta = " / " + fin(visibles.length ? visibles[0].dataset.generoN : genero);
       } else {
         visibles = celdas.filter(function (c) { return temas(c).indexOf(tema) > -1; });
         agrupar = celdas.some(function (c) { return temas(c)[0] === tema; });
         if (!visibles.length) {
-          titulo = "Archivo / " + esc(tema);
+          ruta = " / " + fin(tema);
         } else if (agrupar) {
-          titulo = "Archivo / " + esc(visibles[0].dataset.temaN);
+          ruta = " / " + fin(visibles[0].dataset.temaN);
         } else {
-          titulo = "Archivo / <a href=\"?tema=" + esc(temas(visibles[0])[0]) + "\">" + esc(visibles[0].dataset.temaN) +
-                   "</a> / " + esc(visibles[0].dataset.subtemaN);
+          ruta = " / <a href=\"?tema=" + esc(temas(visibles[0])[0]) + "\">" + esc(visibles[0].dataset.temaN) +
+                 "</a> / " + fin(visibles[0].dataset.subtemaN);
         }
       }
 
@@ -139,17 +151,15 @@
         grid.style.display = "none";
       }
 
-      // Si falta alguno de estos elementos, simplemente se omite (nunca bloquea la página)
-      var poner = function (id, fn) { var el = document.getElementById(id); if (el) fn(el); };
-      poner("titulo", function (el) { el.innerHTML = titulo; });
-      poner("cuenta", function (el) { el.textContent = "(" + n2(visibles.length) + ")"; });
-      poner("vertodo", function (el) { el.hidden = false; });
+      poner("ruta", function (el) { el.innerHTML = ruta; });
+      poner("ruta-series", function (el) { el.innerHTML = rutaSeries; });
       if (!visibles.length) poner("vacio", function (el) { el.hidden = false; });
     })(); } catch (err) {
       // Si el filtro falla por lo que sea, se enseña todo el archivo y el error queda en la consola
       console.error("Filtro del archivo:", err);
       [].forEach.call(document.querySelectorAll(".cell"), function (c) { c.hidden = false; });
     }
+
 
     // Aparición suave al hacer scroll
     var io = new IntersectionObserver(function (entries) {

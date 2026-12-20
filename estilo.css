@@ -1221,3 +1221,19 @@ input {
   display: block;
   margin-top: 12px;
 }
+
+/* ---------- Ajuste: texto pequeño en Inter y fondo suave ---------- */
+:root {
+  --paper: #f7f6f2;                  /* fondo de la web (antes #fff) */
+}
+
+.entrada-texto > p,
+.entrada-texto > blockquote {
+  font-family: var(--sans);          /* Inter en vez de Newsreader */
+  font-size: 14px;                   /* antes 21px */
+  line-height: 1.45;                 /* antes 1.55 */
+}
+
+.entrada-texto > p {
+  margin-bottom: 1.4em !important;   /* manda sobre el margin-bottom: 30px que llevan los párrafos */
+}

@@ -340,6 +340,13 @@ def html_celda(it):
         img=it["img"], vt=it["vt"], titulo=it["titulo"], fecha=it["fecha"])
 
 
+def actualizar_cuenta_series(src, items):
+    """Deja al día el «(NN)» de Series en la cabecera de archivo/index.html (si existe)."""
+    n = len({i["serie"] for i in items if i["serie"]})
+    return re.sub(r'(<span id="cuenta-series">)\(\d+\)(</span>)',
+                  lambda m: "{}({:02d}){}".format(m.group(1), n, m.group(2)), src, count=1)
+
+
 def reescribir_celdas(src, por_num):
     """Vuelve a escribir las celdas cuyo número está en `por_num`."""
     return RE_CELDA.sub(lambda m: html_celda(por_num[m.group(2)]) if m.group(2) in por_num else m.group(0), src)
@@ -505,8 +512,8 @@ def pagina_series(series, items):
 
   <main class="page-top">
     <div class="section-head meta reveal">
-      <span>{titulo} <a href="../archivo/index.html">← Archivo</a></span>
-      <span>({total:02d})</span>
+      <span style="align-self: baseline;"><a href="../archivo/index.html">Archivo</a> <span>({total_art:02d})</span></span>
+      <span style="align-self: baseline; text-align: right;"><a href="index.html">{titulo}</a> <span>({total:02d})</span></span>
     </div>
 
 {cuerpo}
@@ -523,7 +530,7 @@ def pagina_series(series, items):
   </script>
 </body>
 </html>
-""".format(titulo=NOMBRE_SERIES, total=len(series), cuerpo=cuerpo)
+""".format(titulo=NOMBRE_SERIES, total=len(series), total_art=len(items), cuerpo=cuerpo)
 
 
 def series_json_texto(series):
@@ -905,6 +912,7 @@ def publicar(d):
     archivo_nuevo, total, av = insertar_celda(archivo_src, nuevo_item)
     avisos += av
     items_nuevos = leer_archivo(archivo_nuevo)
+    archivo_nuevo = actualizar_cuenta_series(archivo_nuevo, items_nuevos)
 
     portada_nueva, av = actualizar_portada(leer("index.html"), items_nuevos, total)
     avisos += av
@@ -918,9 +926,9 @@ def publicar(d):
             foto_tema = dataurl_a_bytes(tema_foto)
 
     series_nuevas = None
-    if c["serie_slug"]:
+    if c["serie_slug"] or (REPO / CARPETA_SERIES / "index.html").exists():
         series = leer_series_json()
-        if c["serie_nueva"]:
+        if c["serie_slug"] and c["serie_nueva"]:
             series.append({"slug": c["serie_slug"], "nombre": c["serie_nombre"]})
         series_nuevas = series
 
@@ -957,7 +965,7 @@ def publicar(d):
 
     if series_nuevas is not None:
         (REPO / CARPETA_SERIES).mkdir(exist_ok=True)
-        if c["serie_nueva"]:
+        if c["serie_slug"] and c["serie_nueva"]:
             shutil.copyfile(str(carpeta / "post.jpg"), str(REPO / CARPETA_SERIES / (c["serie_slug"] + ".jpg")))
             log.append("{}/{}.jpg: portada de la {} nueva (la foto de este artículo)".format(
                 CARPETA_SERIES, c["serie_slug"], NOMBRE_SERIE.lower()))
@@ -1029,6 +1037,7 @@ def guardar_serie(d):
     # Aplicar en memoria
     archivo_nuevo = reescribir_celdas(archivo_src, cambios)
     items_nuevos = leer_archivo(archivo_nuevo)
+    archivo_nuevo = actualizar_cuenta_series(archivo_nuevo, items_nuevos)
     articulos_nuevos = {}
     for num, it in cambios.items():
         ruta = "articulos/{}/index.html".format(num)
@@ -1664,6 +1673,20 @@ PAGINA = r"""<!doctype html>
 #  ARRANQUE
 # =============================================================================
 
+def sincronizar_pagina_series():
+    """Regenera series/index.html (es un archivo generado) si su contenido ha cambiado."""
+    destino = REPO / CARPETA_SERIES / "index.html"
+    if not destino.is_file():
+        return
+    try:
+        nuevo = pagina_series(leer_series_json(), leer_archivo(leer("archivo/index.html")))
+        if destino.read_text(encoding="utf-8") != nuevo:
+            destino.write_text(nuevo, encoding="utf-8")
+            print("  {}/index.html puesto al día (se subirá con la próxima publicación)".format(CARPETA_SERIES))
+    except ErrorSitio as e:
+        print("  ⚠ No he podido poner al día {}/index.html: {}".format(CARPETA_SERIES, e))
+
+
 def main():
     for ruta in ("index.html", "archivo/index.html", "temas/index.html"):
         if not (REPO / ruta).is_file():
@@ -1684,6 +1707,7 @@ def main():
 
     url = "http://127.0.0.1:{}/__publicar/".format(puerto)
     print("\n  Paris, Taxes · publicar")
+    sincronizar_pagina_series()
     print("  Carpeta de la web: {}".format(REPO))
     print("  Abierto en: {}".format(url))
     print("  (Para cerrar: Ctrl+C o cierra esta ventana)\n")
