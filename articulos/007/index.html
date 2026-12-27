@@ -17,6 +17,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:ital,wght@0,400;0,600;0,700;1,400&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,700;1,6..72,400;1,6..72,700&display=swap">
     <link rel="stylesheet" href="../../estilo.css">
+  <script>document.documentElement.classList.add("js");</script>
 </head>
 <body>
 
@@ -29,23 +30,23 @@
     </nav>
   </header>
 
-  <main class="page-top">
-	<div class="entrada-pagina">
-    <article class="entrada">
-
+  <section class="hero hero-articulo">
+    <img fetchpriority="high" src="post.jpg" alt="" style="view-transition-name: img-007">
+    <div class="hero-titulo">
       <div class="entrada-meta meta">
         <span class="muted">04.12.26</span>
         <span><a href="../../archivo/index.html?tema=cine">Cine</a> <span class="muted">/</span> <a href="../../archivo/index.html?genero=critica">Crítica</a></span>
       </div>
-
       <h1>Club Kid</h1>
+    </div>
+    <div class="hero-cue meta"><span>↓</span> Desliza</div>
+  </section>
 
-      <figure>
-        <img src="post.jpg" alt="" style="view-transition-name: img-007">
-        <!-- <figcaption class="meta muted">Pie de foto opcional</figcaption> -->
-      </figure>
+  <main class="page-top entrada-main">
+	<div class="entrada-pagina">
+    <article class="entrada">
 
-      <div class="entrada-texto">
+      <div class="entrada-texto reveal">
         <p style="margin-bottom: 30px;">Recordaba de camino a casa y por influencia de la última escena de Club Kid la fatídica noche en la que salimos de Doppler a las tres de la mañana. Recuerdo que llevábamos tan solo unos 10 minutos dentro cuando nos dimos cuenta de que ese ya no era nuestro sitio. No volvimos nunca más.</p>
 
         <p style="margin-bottom: 30px;">Jordan Firstman -más bien Peter Green- miraba con anhelo la ventana de un concurrido y epiléptico apartamento de Nueva York mientras en su cara se dibujaba una sonrisa. Acto seguido, se daba media vuelta y su imagen se perdía entre el horizonte neoyorquino y los títulos de crédito.</p>
@@ -86,6 +87,33 @@
 
   <script src="../../entrada.js" defer></script>
   <script src="../../compartir.js"></script>
+
+  <script>
+    // El texto aparece suavemente al llegar a él. Si algo falla, el texto se ve igual.
+    (function () {
+      var els = document.querySelectorAll(".reveal");
+      var mostrar = function () { [].forEach.call(els, function (e) { e.classList.add("in"); }); };
+      try {
+        if (!("IntersectionObserver" in window)) { mostrar(); return; }
+        var io = new IntersectionObserver(function (entradas) {
+          entradas.forEach(function (e) {
+            if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); }
+          });
+        }, { threshold: 0, rootMargin: "0px 0px -8% 0px" });
+        [].forEach.call(els, function (e) { io.observe(e); });
+      } catch (err) { mostrar(); }
+    })();
+
+    // Cabecera blanca mientras se ve la foto; después vuelve a invertirse sobre la página
+    (function () {
+      var cab = document.querySelector(".site-header"), hero = document.querySelector(".hero-articulo");
+      if (!cab || !hero) return;
+      var ajustar = function () { cab.classList.toggle("sobre-foto", hero.getBoundingClientRect().bottom > cab.offsetHeight); };
+      addEventListener("scroll", ajustar, { passive: true });
+      addEventListener("resize", ajustar);
+      ajustar();
+    })();
+  </script>
 
 </body>
 </html>

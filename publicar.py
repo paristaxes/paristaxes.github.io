@@ -11,7 +11,8 @@ Cada artículo tiene: TEMA (Cultura), SUBTEMA (Cine), GÉNERO (Crítica) y,
 si quieres, pertenece a una SERIE.
 
 Al publicar un artículo:
-  1. Crea articulos/NNN/ con su index.html (plantilla del 004) y post.jpg.
+  1. Crea articulos/NNN/ con su index.html (foto a pantalla completa con el título
+     encima, y debajo el texto) y post.jpg.
   2. Reconstruye la portada: 1 grande, 3 medianos y el resto sin foto (hasta
      PORTADA_MAX artículos), y actualiza el contador "(NN)".
   3. Añade el artículo arriba del todo en archivo/index.html y su contador.
@@ -21,6 +22,10 @@ Al publicar un artículo:
 
 La pestaña «Series» sirve para crear series y decidir qué artículos ya
 publicados contienen.
+
+El botón «Top» del formulario sirve para listas de canciones, álbumes y EPs:
+una tarjeta por entrada (número, artista, título, foto y texto). Necesita que
+estilo.css incluya el bloque de estilo_tops.css.
 
 Solo usa la biblioteca estándar de Python. Para convertir/reducir la foto usa
 `sips`, que ya viene con macOS.
@@ -50,6 +55,7 @@ DOMINIO = "https://paristaxes.xyz"
 LUGAR_POR_DEFECTO = "Pl. Jussieu 75005"
 PUERTO = 8765
 MAX_LADO_FOTO = 2200                            # px del lado largo de post.jpg
+MAX_LADO_PORTADA = 900                          # px del lado largo de las portadas de un top
 CALIDAD_JPG = 85
 PORTADA_MAX = 10                                # artículos que caben en la portada (None = sin límite)
 
@@ -70,7 +76,7 @@ TEMAS_BASE = {
 }
 GENEROS_BASE = {
     "ensayo": "Ensayo", "critica": "Crítica", "columna": "Columna",
-    "cronica": "Crónica", "reportaje": "Reportaje", "analisis": "Análisis",
+    "cronica": "Crónica", "reportaje": "Reportaje", "analisis": "Análisis", "top": "Top",
 }
 
 FICHERO_LUGAR = Path.home() / ".paristaxes_ultimo_lugar"
@@ -151,6 +157,237 @@ def bloque_serie(slug, nombre):
                 NOMBRE_SERIE, slug, esc(nombre))
 
 
+def parrafos_planos(texto):
+    """Párrafos sin estilo en línea: los de las entradas de un top los estiliza el CSS."""
+    texto = (texto or "").replace("\r\n", "\n").replace("\r", "\n").strip()
+    bloques = [b.strip() for b in re.split(r"\n\s*\n", texto) if b.strip()]
+    return "\n".join("          <p>{}</p>".format(inline(re.sub(r"\s*\n\s*", " ", b))) for b in bloques)
+
+
+def normalizar_entradas(crudas):
+    """Valida las entradas de un top y decide el nombre de la foto de cada una."""
+    if not crudas:
+        raise ErrorSitio("Añade al menos una entrada al top.")
+    usados, salida = set(), []
+    for i, e in enumerate(crudas, start=1):
+        titulo = (e.get("titulo") or "").strip()
+        if not titulo:
+            raise ErrorSitio("La entrada {} no tiene título.".format(i))
+        num = (e.get("num") or "").strip()
+        foto, mime, archivo = None, None, None
+        if e.get("foto"):
+            foto = dataurl_a_bytes(e["foto"])
+            mime = e["foto"].split(";", 1)[0].replace("data:", "") or "image/jpeg"
+            candidato = "{}.jpg".format(num) if re.fullmatch(r"\d{1,3}", num) else ""
+            archivo = candidato if candidato and candidato not in usados else "entrada-{:02d}.jpg".format(i)
+            usados.add(archivo)
+        salida.append({
+            "num_txt": num + "." if re.fullmatch(r"\d+", num) else num,
+            "artista": (e.get("artista") or "").strip(),
+            "titulo": titulo,
+            "cancion": bool(e.get("cancion")),
+            "pie": (e.get("pie") or "").strip(),
+            "texto": e.get("texto") or "",
+            "archivo": archivo, "foto_bytes": foto, "foto_mime": mime,
+            "foto_nombre": e.get("foto_nombre") or "",
+        })
+    return salida
+
+
+def html_top_entrada(e):
+    figura = ""
+    if e["archivo"]:
+        de = " de {}".format(e["artista"]) if e["artista"] else ""
+        pie = ('\n            <figcaption class="meta muted">{}</figcaption>'.format(inline(e["pie"]))
+               if e["pie"] else "")
+        figura = ('          <figure class="top-foto">\n'
+                  '            <img src="{}" alt="{}">{}\n'
+                  '          </figure>\n').format(
+                      e["archivo"], esc_attr("Portada de {}{}".format(e["titulo"], de)), pie)
+    numero = '          <p class="top-num">{}</p>\n'.format(esc(e["num_txt"])) if e["num_txt"] else ""
+    titulo = "“{}”".format(esc(e["titulo"])) if e["cancion"] else "<em>{}</em>".format(esc(e["titulo"]))
+    artista = '<span class="top-artista">{}:</span> '.format(esc(e["artista"])) if e["artista"] else ""
+    texto = parrafos_planos(e["texto"])
+    return ('        <section class="top-item">\n{}{}          <h2 class="top-titulo">{}{}</h2>\n{}\n'
+            '        </section>').format(figura, numero, artista, titulo, texto).replace("\n\n        </section>", "\n        </section>")
+
+
+def html_top(entradas):
+    return "\n\n".join(html_top_entrada(e) for e in entradas)
+
+
+def cuerpo_articulo(d):
+    if d.get("tipo") == "top":
+        partes = []
+        if (d.get("texto") or "").strip():
+            partes.append(parrafos(d["texto"]))
+        partes.append(html_top(d["entradas"]))
+        return "\n\n".join(partes)
+    return parrafos(d["texto"])
+
+
+def css_tops_presente():
+    try:
+        return "top-item" in (REPO / "estilo.css").read_text(encoding="utf-8")
+    except OSError:
+        return False
+
+
+MARCA_CSS_PORTADA = "/* ---------- Artículo con portada a pantalla completa ---------- */"
+
+CSS_PORTADA_ARTICULO = MARCA_CSS_PORTADA + """
+/* La foto del artículo ocupa toda la pantalla, como el vídeo de inicio (reutiliza .hero y .hero-cue) */
+.hero img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* Velo oscuro muy suave: que el título se lea sobre cualquier foto */
+.hero-articulo::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to bottom, rgba(0, 0, 0, 0.34), rgba(0, 0, 0, 0.52));
+  pointer-events: none;
+}
+
+/* Fecha, etiquetas y título, centrados sobre la foto */
+.hero-titulo {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: calc(var(--pad) * 3) var(--pad);
+  text-align: center;
+  color: #fff;
+  text-shadow: 0 1px 28px rgba(0, 0, 0, 0.28);
+}
+
+.hero-titulo .entrada-meta {
+  margin: 0 0 clamp(14px, 2vw, 22px);
+}
+
+.hero-titulo .muted {
+  color: rgba(255, 255, 255, 0.72);
+}
+
+.hero-titulo h1 {
+  width: min(100%, 1040px);
+  margin: 0;
+  font-size: clamp(34px, 6.4vw, 92px);
+  font-weight: 600;
+  line-height: 1.04;
+  letter-spacing: -0.03em;
+  text-wrap: balance;
+}
+
+/* Flecha y cabecera: blancas mientras se ve la foto. El modo de mezcla del resto de la web
+   solo se lee con fondos muy oscuros o muy claros, y una foto suele tener tonos medios. */
+.hero-articulo .hero-cue {
+  z-index: 2;
+  mix-blend-mode: normal;
+  text-shadow: 0 1px 16px rgba(0, 0, 0, 0.35);
+}
+
+.site-header.sobre-foto {
+  mix-blend-mode: normal;
+  text-shadow: 0 1px 16px rgba(0, 0, 0, 0.35);
+}
+
+/* El texto empieza justo debajo de la foto */
+.entrada-main {
+  padding-top: 0;
+}
+
+.entrada-main .entrada {
+  padding-top: clamp(48px, 8vw, 96px);
+}
+
+.entrada-credito {
+  margin: 0 0 clamp(24px, 4vw, 36px);
+  font-size: 12px;
+}
+"""
+
+SCRIPT_REVEAL_ARTICULO = """<script>
+    // El texto aparece suavemente al llegar a él. Si algo falla, el texto se ve igual.
+    (function () {
+      var els = document.querySelectorAll(".reveal");
+      var mostrar = function () { [].forEach.call(els, function (e) { e.classList.add("in"); }); };
+      try {
+        if (!("IntersectionObserver" in window)) { mostrar(); return; }
+        var io = new IntersectionObserver(function (entradas) {
+          entradas.forEach(function (e) {
+            if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); }
+          });
+        }, { threshold: 0, rootMargin: "0px 0px -8% 0px" });
+        [].forEach.call(els, function (e) { io.observe(e); });
+      } catch (err) { mostrar(); }
+    })();
+
+    // Cabecera blanca mientras se ve la foto; después vuelve a invertirse sobre la página
+    (function () {
+      var cab = document.querySelector(".site-header"), hero = document.querySelector(".hero-articulo");
+      if (!cab || !hero) return;
+      var ajustar = function () { cab.classList.toggle("sobre-foto", hero.getBoundingClientRect().bottom > cab.offsetHeight); };
+      addEventListener("scroll", ajustar, { passive: true });
+      addEventListener("resize", ajustar);
+      ajustar();
+    })();
+  </script>"""
+
+
+def css_portada_presente():
+    try:
+        return "hero-articulo" in (REPO / "estilo.css").read_text(encoding="utf-8")
+    except OSError:
+        return False
+
+
+def a_portada_grande(src):
+    """Pasa un artículo con la foto bajo el título al diseño con portada a pantalla completa.
+    Devuelve (nuevo_src, cambiado)."""
+    if 'class="hero hero-articulo"' in src:
+        return src, False
+    m_meta = re.search(r'<div class="entrada-meta meta">.*?</div>', src, re.S)
+    m_h1 = re.search(r"<h1>(.*?)</h1>", src, re.S)
+    m_fig = re.search(r"<figure>\s*(<img[^>]*>)\s*(<!--.*?-->|<figcaption[^>]*>(.*?)</figcaption>)?\s*</figure>", src, re.S)
+    if not (m_meta and m_h1 and m_fig and '<main class="page-top">' in src and '<div class="entrada-texto">' in src):
+        raise ErrorSitio("no tiene la estructura esperada (cabecera, título, foto, <main> y texto)")
+    img = m_fig.group(1)
+    if "fetchpriority" not in img:
+        img = img.replace("<img ", '<img fetchpriority="high" ', 1)
+    pie = (m_fig.group(3) or "").strip()
+    hero = """<section class="hero hero-articulo">
+    {img}
+    <div class="hero-titulo">
+      {meta}
+      <h1>{h1}</h1>
+    </div>
+    <div class="hero-cue meta"><span>↓</span> Desliza</div>
+  </section>
+
+  """.format(img=img, meta=m_meta.group(0), h1=m_h1.group(1))
+    credito = '<p class="entrada-credito meta muted">{}</p>\n\n      '.format(pie) if pie else ""
+
+    src = re.sub(r'\s*<div class="entrada-meta meta">.*?</div>', "", src, count=1, flags=re.S)
+    src = re.sub(r"\s*<h1>.*?</h1>", "", src, count=1, flags=re.S)
+    src = re.sub(r"\s*<figure>.*?</figure>", "", src, count=1, flags=re.S)
+    src = src.replace('<div class="entrada-texto">', credito + '<div class="entrada-texto reveal">', 1)
+    src = src.replace('<main class="page-top">', hero + '<main class="page-top entrada-main">', 1)
+    if 'classList.add("js")' not in src:
+        src = src.replace("</head>", '  <script>document.documentElement.classList.add("js");</script>\n</head>', 1)
+    if "IntersectionObserver" not in src:
+        src = src.replace("</body>", "  " + SCRIPT_REVEAL_ARTICULO + "\n\n</body>", 1)
+    return src, True
+
+
 def html_articulo(d):
     num = d["num"]
     titulo = esc(d["titulo"])
@@ -158,9 +395,9 @@ def html_articulo(d):
     url_base = "{}/articulos/{}".format(DOMINIO, num)
 
     if d["pie_foto"]:
-        figcaption = '<figcaption class="meta muted">{}</figcaption>'.format(inline(d["pie_foto"]))
+        credito = '<p class="entrada-credito meta muted">{}</p>\n\n      '.format(inline(d["pie_foto"]))
     else:
-        figcaption = '<!-- <figcaption class="meta muted">Pie de foto opcional</figcaption> -->'
+        credito = ""
 
     return """<!doctype html>
 <html lang="es">
@@ -181,6 +418,7 @@ def html_articulo(d):
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:ital,wght@0,400;0,600;0,700;1,400&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,700;1,6..72,400;1,6..72,700&display=swap">
     <link rel="stylesheet" href="../../estilo.css">
+  <script>document.documentElement.classList.add("js");</script>
 </head>
 <body>
 
@@ -193,20 +431,20 @@ def html_articulo(d):
     </nav>
   </header>
 
-  <main class="page-top">
+  <section class="hero hero-articulo">
+    <img fetchpriority="high" src="post.jpg" alt="" style="view-transition-name: img-{num}">
+    <div class="hero-titulo">
+      {cabecera}
+      <h1>{titulo}</h1>
+    </div>
+    <div class="hero-cue meta"><span>↓</span> Desliza</div>
+  </section>
+
+  <main class="page-top entrada-main">
 	<div class="entrada-pagina">
     <article class="entrada">
 
-      {cabecera}
-
-      <h1>{titulo}</h1>
-
-      <figure>
-        <img src="post.jpg" alt="" style="view-transition-name: img-{num}">
-        {figcaption}
-      </figure>
-
-      <div class="entrada-texto">
+      {credito}<div class="entrada-texto reveal">
 {cuerpo}
 
       </div>
@@ -237,6 +475,8 @@ def html_articulo(d):
   <script src="../../entrada.js" defer></script>
   <script src="../../compartir.js"></script>
 
+  {script_reveal}
+
 </body>
 </html>
 """.format(
@@ -247,8 +487,9 @@ def html_articulo(d):
             "fecha": d["fecha"], "subtema_slug": d["subtema_slug"], "subtema_nombre": d["subtema_nombre"],
             "genero": d["genero"], "genero_nombre": d["genero_nombre"]}),
         num=num,
-        figcaption=figcaption,
-        cuerpo=parrafos(d["texto"]),
+        credito=credito,
+        script_reveal=SCRIPT_REVEAL_ARTICULO,
+        cuerpo=cuerpo_articulo(d),
         serie=bloque_serie(d.get("serie_slug"), d.get("serie_nombre")),
         fecha=d["fecha"],
         lugar=esc(d["lugar"]),
@@ -767,7 +1008,7 @@ def dataurl_a_bytes(du):
     return base64.b64decode(du.split(",", 1)[1])
 
 
-def guardar_foto(contenido, nombre_original, destino):
+def guardar_foto(contenido, nombre_original, destino, max_lado=None):
     """Guarda `destino` como JPG. Con sips (macOS) convierte y reduce; sin él, solo copia JPG."""
     sufijo = Path(nombre_original or "foto.jpg").suffix.lower() or ".jpg"
     tmp = destino.with_name(destino.stem + "_original" + sufijo)
@@ -781,8 +1022,8 @@ def guardar_foto(contenido, nombre_original, destino):
             h = re.search(r"pixelHeight:\s*(\d+)", dims.stdout)
             lado = max(int(w.group(1)), int(h.group(1))) if (w and h) else 0
             cmd = ["sips", "-s", "format", "jpeg", "-s", "formatOptions", str(CALIDAD_JPG)]
-            if lado > MAX_LADO_FOTO:
-                cmd += ["-Z", str(MAX_LADO_FOTO)]
+            if lado > (max_lado or MAX_LADO_FOTO):
+                cmd += ["-Z", str(max_lado or MAX_LADO_FOTO)]
             cmd += [str(tmp), "--out", str(destino)]
             r = subprocess.run(cmd, capture_output=True, text=True)
             if r.returncode == 0 and destino.exists():
@@ -794,6 +1035,15 @@ def guardar_foto(contenido, nombre_original, destino):
     finally:
         if tmp.exists():
             tmp.unlink()
+
+
+def guardar_portada_top(contenido, nombre_original, destino):
+    """Las portadas llegan ya reducidas desde el navegador: si son JPG se guardan tal cual."""
+    destino.parent.mkdir(parents=True, exist_ok=True)
+    if contenido[:3] == b"\xff\xd8\xff":
+        destino.write_bytes(contenido)
+        return "guardada"
+    return guardar_foto(contenido, nombre_original, destino, max_lado=MAX_LADO_PORTADA)
 
 
 # =============================================================================
@@ -851,7 +1101,7 @@ def siguiente_numero():
 def validar(d, exigir_foto):
     if not d.get("titulo", "").strip():
         raise ErrorSitio("Falta el título.")
-    if not d.get("texto", "").strip():
+    if d.get("tipo") != "top" and not d.get("texto", "").strip():
         raise ErrorSitio("Falta el texto del artículo.")
     if not d.get("lugar", "").strip():
         raise ErrorSitio("Falta el lugar de escritura.")
@@ -869,7 +1119,9 @@ def datos_comunes(d, items):
         "fecha": fecha_ddmmaa(d.get("fecha")),
         "lugar": d["lugar"].strip(),
         "pie_foto": (d.get("pie_foto") or "").strip(),
-        "texto": d["texto"],
+        "texto": d.get("texto", ""),
+        "tipo": "top" if d.get("tipo") == "top" else "articulo",
+        "entradas": normalizar_entradas(d.get("entradas")) if d.get("tipo") == "top" else [],
         "tema_slug": r["tema"][0], "tema_nombre": r["tema"][1], "tema_nuevo": r["tema"][2],
         "subtema_slug": r["subtema"][0], "subtema_nombre": r["subtema"][1],
         "genero": r["genero"][0], "genero_nombre": r["genero"][1],
@@ -942,6 +1194,22 @@ def publicar(d):
     log.append("articulos/{}/index.html creado".format(num))
     estado_foto = guardar_foto(foto, d.get("foto_nombre"), carpeta / "post.jpg")
     log.append("articulos/{}/post.jpg ({})".format(num, estado_foto))
+
+    if c["tipo"] == "top":
+        guardadas = 0
+        for e in c["entradas"]:
+            if e["archivo"]:
+                guardar_portada_top(e["foto_bytes"], e["foto_nombre"], carpeta / e["archivo"])
+                guardadas += 1
+        log.append("Top con {} entradas ({} portadas guardadas)".format(len(c["entradas"]), guardadas))
+        if guardadas < len(c["entradas"]):
+            avisos.append("{} entrada(s) sin foto: se publican solo con texto.".format(len(c["entradas"]) - guardadas))
+        if not css_tops_presente():
+            avisos.append("Falta pegar el bloque de estilo_tops.css al final de estilo.css: "
+                          "sin él, las entradas del top se ven sin estilo.")
+    if not css_portada_presente():
+        avisos.append("Falta ejecutar migrar_portada.py: sin los estilos de la portada a pantalla completa, "
+                      "la foto del artículo se vería sin formato.")
 
     (REPO / "index.html").write_text(portada_nueva, encoding="utf-8")
     log.append("index.html: portada actualizada, contador ({:02d})".format(total))
@@ -1133,6 +1401,7 @@ def estado():
         "articulos": [{"num": i["num"], "titulo": html.unescape(i["titulo"]), "fecha": i["fecha"],
                        "serie": i["serie"], "serie_nombre": i["serie_nombre"]}
                       for i in sorted(items, key=lambda x: int(x["num"]), reverse=True)],
+        "css_tops": css_tops_presente(),
         "git": estado_git(),
     }
 
@@ -1167,12 +1436,15 @@ class Manejador(http.server.BaseHTTPRequestHandler):
             return self._json(estado())
 
         # Vista previa del artículo pendiente (se sirve desde memoria)
-        m = re.fullmatch(r"/articulos/(\d+)/(index\.html|post\.jpg)", ruta)
+        m = re.fullmatch(r"/articulos/(\d+)/([\w.\-]+)", ruta)
         if m and PREVIEW.get("num") == m.group(1):
             if m.group(2) == "index.html":
                 return self._enviar(200, PREVIEW["html"], "text/html; charset=utf-8")
-            if PREVIEW.get("foto"):
+            if m.group(2) == "post.jpg" and PREVIEW.get("foto"):
                 return self._enviar(200, PREVIEW["foto"], PREVIEW.get("mime") or "image/jpeg")
+            extra = PREVIEW.get("extras", {}).get(m.group(2))
+            if extra:
+                return self._enviar(200, extra[0], extra[1] or "image/jpeg")
 
         # Resto: la web tal cual está en disco
         destino = (REPO / ruta.lstrip("/")).resolve()
@@ -1208,7 +1480,8 @@ class Manejador(http.server.BaseHTTPRequestHandler):
                     foto = dataurl_a_bytes(datos["foto"])
                     mime = datos["foto"].split(";", 1)[0].replace("data:", "") or "image/jpeg"
                 PREVIEW.clear()
-                PREVIEW.update({"num": c["num"], "html": pagina, "foto": foto, "mime": mime})
+                extras = {e["archivo"]: (e["foto_bytes"], e["foto_mime"]) for e in c["entradas"] if e["archivo"]}
+                PREVIEW.update({"num": c["num"], "html": pagina, "foto": foto, "mime": mime, "extras": extras})
                 return self._json({"ok": True, "url": "/articulos/{}/index.html".format(c["num"])})
 
             if ruta == "/__publicar/api/publicar":
@@ -1291,6 +1564,21 @@ PAGINA = r"""<!doctype html>
   .marco { flex:1; display:flex; justify-content:center; padding:16px; min-height:0; }
   iframe { width:100%; height:100%; border:1px solid var(--line); background:#fff; border-radius:4px; transition:width .2s; }
   iframe.movil { width:390px; }
+  .tipo { display:inline-flex; border:1px solid var(--ink); border-radius:6px; overflow:hidden; margin:-8px 0 18px; }
+  .tipo-b { border:0; border-radius:0; padding:7px 18px; background:#fff; }
+  .tipo-b.activa, .tipo-b.activa:hover { background:var(--ink); color:#fff; }
+  h2.sub { font-size:15px; margin:22px 0 10px; }
+  #aviso-css { color:#8a5a00; margin:0 0 12px; }
+  .e-card { border:1px solid var(--line); border-radius:6px; padding:12px; margin:0 0 12px; background:#fafafa; }
+  .e-cab { display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; font-size:13px; }
+  .mini { padding:2px 9px; font-size:12px; margin-left:4px; }
+  .e-fila { display:grid; grid-template-columns:64px 1fr 1.4fr; gap:8px; }
+  .e-fila2 { display:grid; grid-template-columns:190px 1fr; gap:8px; margin-top:8px; }
+  .e-card input[type=text], .e-card select { margin-top:0; padding:8px 9px; font-size:13px; }
+  .e-card .drop { margin:8px 0; padding:10px; }
+  .e-drop img { max-height:90px; margin:0 auto 6px; }
+  .e-texto { min-height:110px; font-size:13px; margin-top:0; }
+  #btn-entrada { margin:2px 0 18px; }
   @media (max-width:900px) { .app { grid-template-columns:1fr; height:auto; } .panel { border-right:0; } .vista { height:80vh; } }
 </style>
 </head>
@@ -1306,6 +1594,11 @@ PAGINA = r"""<!doctype html>
     <!-- ============ NUEVO ARTÍCULO ============ -->
     <form id="f" autocomplete="off" onsubmit="return false">
       <h1>Nuevo artículo <span class="muted" id="num"></span></h1>
+
+      <div class="tipo">
+        <button type="button" class="tipo-b activa" id="tipo-art">Artículo</button>
+        <button type="button" class="tipo-b" id="tipo-top">Top</button>
+      </div>
 
       <label>Título
         <input type="text" id="titulo" placeholder="Título del artículo">
@@ -1359,10 +1652,19 @@ PAGINA = r"""<!doctype html>
         <input type="text" id="pie">
       </label>
 
-      <label>Texto
+      <label><span id="rotulo-texto">Texto</span>
         <textarea id="texto" placeholder="Pega aquí el texto. Una línea en blanco separa los párrafos."></textarea>
       </label>
       <p class="ayuda">*cursiva* · **negrita** · [texto](https://enlace)</p>
+
+      <div id="top-bloque" hidden>
+        <h2 class="sub">Entradas del top</h2>
+        <p class="ayuda" id="aviso-css" hidden>⚠ Falta pegar el bloque de estilo_tops.css al final de estilo.css: sin él, las entradas se verán sin estilo.</p>
+        <div class="drop" id="drop-masivo">Arrastra aquí varias portadas para crear una entrada por foto (se ordenan por nombre), o haz clic</div>
+        <input type="file" id="file-masivo" accept="image/*" multiple hidden>
+        <div id="entradas"></div>
+        <button type="button" id="btn-entrada">＋ Añadir entrada</button>
+      </div>
 
       <label class="check"><input type="checkbox" id="solo"> Solo crear los archivos, sin subir a git todavía</label>
 
@@ -1490,6 +1792,7 @@ PAGINA = r"""<!doctype html>
       genero: $("#genero").value, genero_nuevo: $("#genero-nuevo").value,
       serie: $("#serie").value, serie_nueva: $("#serie-nueva").value,
       pie_foto: $("#pie").value, texto: $("#texto").value,
+      tipo: tipoActual, entradas: tipoActual === "top" ? entradasDatos() : [],
       foto: foto, foto_nombre: fotoNombre,
       tema_foto: temaFoto, tema_foto_nombre: temaFotoNombre, unir_con: unir,
       solo_archivos: $("#solo").checked
@@ -1597,6 +1900,120 @@ PAGINA = r"""<!doctype html>
     pintarLista();
   });
 
+  // ---------- Modo Top ----------
+  var tipoActual = "articulo";
+
+  function ponerTipo(t) {
+    tipoActual = t;
+    var top = t === "top";
+    $("#tipo-art").classList.toggle("activa", !top);
+    $("#tipo-top").classList.toggle("activa", top);
+    $("#top-bloque").hidden = !top;
+    $("#rotulo-texto").textContent = top ? "Introducción (opcional)" : "Texto";
+    $("#texto").style.minHeight = top ? "110px" : "";
+    if (top) {
+      if (!$("#entradas").children.length) nuevaEntrada(null, false);
+      $("#aviso-css").hidden = !(E && E.css_tops === false);
+      if (E && !$("#genero").value && E.generos.some(function (g) { return g.slug === "top"; })) $("#genero").value = "top";
+    }
+  }
+
+  // Las portadas se reducen aquí, en el navegador, antes de enviarlas (pesan mucho menos)
+  function reducir(file, max) {
+    return new Promise(function (ok) {
+      var url = URL.createObjectURL(file), img = new Image();
+      img.onload = function () {
+        var k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+        var c = document.createElement("canvas");
+        c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+        var cx = c.getContext("2d");
+        cx.fillStyle = "#fff"; cx.fillRect(0, 0, c.width, c.height);
+        cx.drawImage(img, 0, 0, c.width, c.height);
+        URL.revokeObjectURL(url);
+        ok(c.toDataURL("image/jpeg", 0.85));
+      };
+      img.onerror = function () { URL.revokeObjectURL(url); leer(file).then(ok); };
+      img.src = url;
+    });
+  }
+
+  function rotularEntradas() {
+    [].forEach.call($("#entradas").children, function (c, i) {
+      c.querySelector(".e-rotulo").textContent = "Entrada " + (i + 1);
+    });
+  }
+
+  function nuevaEntrada(file, enfocar) {
+    var c = document.createElement("div");
+    c.className = "e-card";
+    c.innerHTML =
+      '<div class="e-cab"><strong class="e-rotulo"></strong><span>' +
+        '<button type="button" class="mini e-sube" title="Subir">↑</button>' +
+        '<button type="button" class="mini e-baja" title="Bajar">↓</button>' +
+        '<button type="button" class="mini e-borra" title="Quitar">✕</button></span></div>' +
+      '<div class="e-fila"><input type="text" class="e-num" placeholder="Nº">' +
+        '<input type="text" class="e-artista" placeholder="Artista"><input type="text" class="e-titulo" placeholder="Título"></div>' +
+      '<div class="e-fila2"><select class="e-tipo"><option value="album">Álbum o EP (cursiva)</option>' +
+        '<option value="cancion">Canción (comillas)</option></select>' +
+        '<input type="text" class="e-pie" placeholder="Pie de foto: sello, año… (opcional)"></div>' +
+      '<div class="drop e-drop">Portada: arrastra o haz clic</div><input type="file" class="e-file" accept="image/*" hidden>' +
+      '<textarea class="e-texto" placeholder="Texto de la entrada. Una línea en blanco separa los párrafos."></textarea>';
+
+    function ponerFoto(f) {
+      reducir(f, 900).then(function (d) { c._foto = d; c._fotoNombre = f.name; miniatura(c.querySelector(".e-drop"), d, f.name); });
+    }
+    zona(c.querySelector(".e-drop"), c.querySelector(".e-file"), ponerFoto);
+    c.querySelector(".e-sube").addEventListener("click", function () {
+      if (c.previousElementSibling) c.parentNode.insertBefore(c, c.previousElementSibling);
+      rotularEntradas();
+    });
+    c.querySelector(".e-baja").addEventListener("click", function () {
+      if (c.nextElementSibling) c.parentNode.insertBefore(c.nextElementSibling, c);
+      rotularEntradas();
+    });
+    c.querySelector(".e-borra").addEventListener("click", function () { c.remove(); rotularEntradas(); });
+
+    $("#entradas").appendChild(c);
+    rotularEntradas();
+    if (file) ponerFoto(file);
+    if (enfocar) c.querySelector(".e-num").focus();
+    return c;
+  }
+
+  function entradasDatos() {
+    return [].map.call($("#entradas").children, function (c) {
+      return {
+        num: c.querySelector(".e-num").value, artista: c.querySelector(".e-artista").value,
+        titulo: c.querySelector(".e-titulo").value, cancion: c.querySelector(".e-tipo").value === "cancion",
+        pie: c.querySelector(".e-pie").value, texto: c.querySelector(".e-texto").value,
+        foto: c._foto || null, foto_nombre: c._fotoNombre || ""
+      };
+    });
+  }
+
+  // Varias portadas de golpe: una entrada por foto, ordenadas por nombre de archivo
+  (function () {
+    var drop = $("#drop-masivo"), input = $("#file-masivo");
+    function crear(files) {
+      files = files.filter(function (f) { return /^image\//.test(f.type); })
+        .sort(function (a, b) { return a.name.localeCompare(b.name, undefined, { numeric: true }); });
+      files.forEach(function (f) { nuevaEntrada(f, false); });
+    }
+    drop.addEventListener("click", function () { input.click(); });
+    input.addEventListener("change", function () { crear([].slice.call(input.files)); input.value = ""; });
+    ["dragenter", "dragover"].forEach(function (ev) {
+      drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.add("sobre"); });
+    });
+    ["dragleave", "drop"].forEach(function (ev) {
+      drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.remove("sobre"); });
+    });
+    drop.addEventListener("drop", function (e) { crear([].slice.call(e.dataTransfer.files)); });
+  })();
+
+  $("#tipo-art").addEventListener("click", function () { ponerTipo("articulo"); });
+  $("#tipo-top").addEventListener("click", function () { ponerTipo("top"); });
+  $("#btn-entrada").addEventListener("click", function () { nuevaEntrada(null, true); });
+
   function pestana(cual) {
     var art = cual === "art";
     $("#f").hidden = !art; $("#g").hidden = art;
@@ -1637,6 +2054,8 @@ PAGINA = r"""<!doctype html>
         ["tema", "subtema", "genero", "serie"].forEach(function (id) { $("#" + id).value = ""; });
         $("#drop").innerHTML = "Arrastra la foto aquí o haz clic<br>(se guarda como post.jpg)";
         $("#drop-tema").textContent = "Foto del tema (opcional): arrastra o haz clic";
+        $("#entradas").innerHTML = "";
+        if (tipoActual === "top") nuevaEntrada(null, false);
       });
     });
   });
@@ -1708,6 +2127,8 @@ def main():
     url = "http://127.0.0.1:{}/__publicar/".format(puerto)
     print("\n  Paris, Taxes · publicar")
     sincronizar_pagina_series()
+    if not css_portada_presente():
+        print("  ⚠ Falta ejecutar migrar_portada.py (portada de los artículos a pantalla completa).")
     print("  Carpeta de la web: {}".format(REPO))
     print("  Abierto en: {}".format(url))
     print("  (Para cerrar: Ctrl+C o cierra esta ventana)\n")

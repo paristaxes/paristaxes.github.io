@@ -18,6 +18,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:ital,wght@0,400;0,600;0,700;1,400&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,700;1,6..72,400;1,6..72,700&display=swap">
   <link rel="stylesheet" href="../../estilo.css">
+  <script>document.documentElement.classList.add("js");</script>
 </head>
 <body>
 
@@ -30,23 +31,23 @@
     </nav>
   </header>
 
-  <main class="page-top">
-	<div class="entrada-pagina">
-    <article class="entrada">
-
+  <section class="hero hero-articulo">
+    <img fetchpriority="high" src="post.jpeg" alt="" style="view-transition-name: img-senales-brutales">
+    <div class="hero-titulo">
       <div class="entrada-meta meta">
         <span class="muted">01.10.26</span>
         <span><a href="../../archivo/index.html?tema=musica">Música</a> <span class="muted">/</span> <a href="../../archivo/index.html?genero=critica">Crítica</a></span>
       </div>
-
       <h1>Señales Brutales, maduración y riesgo.</h1>
+    </div>
+    <div class="hero-cue meta"><span>↓</span> Desliza</div>
+  </section>
 
-      <figure>
-        <img src="post.jpeg" alt="" style="view-transition-name: img-senales-brutales">
-        <!-- <figcaption class="meta muted">Pie de foto</figcaption> -->
-      </figure>
+  <main class="page-top entrada-main">
+	<div class="entrada-pagina">
+    <article class="entrada">
 
-      <div class="entrada-texto">
+      <div class="entrada-texto reveal">
         <p style="margin-bottom: 30px;">¿Ha perdido Aiko el Grupo la ironía?¿Han dejado de ser divertidas sus letras? Señales Brutales es, sin lugar a dudas, el culmen de la carrera del grupo formado en Madrid. En un género habitualmente perseguido por las acusaciones de monotonía, no es fácil sacar un tercer disco. Implica someterse cada vez más a la evaluación y expectativa del público, que parece solicitar un equilibrio casi irreal entre la innovación y lo de siempre, pero Tere, Lara y Bárbara han encontrado el punto perfecto y su nuevo Señales Brutales es fresco e innovador, pero sigue siendo Aiko.
 		</p>
 
@@ -92,5 +93,32 @@
 
 	<script src="../../entrada.js" defer></script>
 	<script src="../../compartir.js"></script>
+  <script>
+    // El texto aparece suavemente al llegar a él. Si algo falla, el texto se ve igual.
+    (function () {
+      var els = document.querySelectorAll(".reveal");
+      var mostrar = function () { [].forEach.call(els, function (e) { e.classList.add("in"); }); };
+      try {
+        if (!("IntersectionObserver" in window)) { mostrar(); return; }
+        var io = new IntersectionObserver(function (entradas) {
+          entradas.forEach(function (e) {
+            if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); }
+          });
+        }, { threshold: 0, rootMargin: "0px 0px -8% 0px" });
+        [].forEach.call(els, function (e) { io.observe(e); });
+      } catch (err) { mostrar(); }
+    })();
+
+    // Cabecera blanca mientras se ve la foto; después vuelve a invertirse sobre la página
+    (function () {
+      var cab = document.querySelector(".site-header"), hero = document.querySelector(".hero-articulo");
+      if (!cab || !hero) return;
+      var ajustar = function () { cab.classList.toggle("sobre-foto", hero.getBoundingClientRect().bottom > cab.offsetHeight); };
+      addEventListener("scroll", ajustar, { passive: true });
+      addEventListener("resize", ajustar);
+      ajustar();
+    })();
+  </script>
+
 </body>
 </html>
